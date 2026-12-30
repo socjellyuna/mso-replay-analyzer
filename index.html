@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replay Board Recognizer</title>
+<style>
+:root{color-scheme:dark;--bg:#111820;--panel:#1b2631;--border:#354554;--muted:#9db0c1;--accent:#71d4c0;--ink:#e6eef4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}main{max-width:1440px;margin:auto;padding:24px}header{margin-bottom:14px}h1{font-size:25px;margin:0;font-weight:650}h2{font-size:15px;margin:0 0 12px}p{margin:5px 0;color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}.bar{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:10px 0}button,.file,select{font:inherit;background:#263744;border:1px solid #4a6171;color:var(--ink);padding:7px 11px;border-radius:6px;cursor:pointer}button:hover,.file:hover{border-color:var(--accent)}button:disabled{opacity:.4;cursor:not-allowed}button.primary,.file{background:var(--accent);color:#102827;border-color:var(--accent);font-weight:650}input[type=file]{position:absolute;left:-9999px}.status{padding:8px 10px;border-radius:6px;background:#111c26;color:var(--muted);margin:8px 0 0}.status[hidden]{display:none}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.stat{background:#111c26;padding:9px;border-radius:7px}.stat span{display:block;color:var(--muted);font-size:11px}.stat strong{font-size:19px;font-variant-numeric:tabular-nums}.boardWrap{overflow:auto}.board{display:grid;grid-template-columns:repeat(30,minmax(17px,1fr));grid-template-rows:repeat(16, minmax(17px,1fr));aspect-ratio:30/16;gap:2px;min-width:570px}.cell{font:700 12px/1 monospace;border:0;border-radius:2px;background:#364654;color:#d8e6ef;padding:0;min-width:0;min-height:0;cursor:pointer}.cell.closed{background:#293643;color:#7c8f9d}.cell.zero{background:#18222b;color:#6b8192}.cell.flag{color:#ffb491;background:#422e30;box-shadow:inset 0 0 0 1px #ffb491}.cell.unknown{color:#f7d26c;background:#5b492d}.cell.n1{color:#81c7ff}.cell.n2{color:#8edf9e}.cell.n3{color:#ff889a}.cell.n4{color:#e59af9}.cell.n5{color:#ffcc77}.cell.n6{color:#87e8e9}.cell.n7,.cell.n8{color:#fff}.cell:hover{outline:2px solid var(--accent);z-index:2}.canvasBox{position:relative;background:#0b1119;border-radius:8px;overflow:hidden;min-height:120px}.canvasBox canvas{display:block;width:100%;height:auto;cursor:crosshair} @media(max-width:980px){.layout{grid-template-columns:1fr}main{padding:12px}header{align-items:flex-start;flex-direction:column}}
+.resultHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.resultHead h2{margin:0}.resultHead .bar{margin:0;gap:5px}.resultHead button{padding:5px 8px;font-size:12px}.summary{display:flex;align-items:center;gap:14px;margin:9px 0 0;flex-wrap:wrap;font-variant-numeric:tabular-nums}.summary[hidden],button[hidden]{display:none}.summary strong{color:var(--accent)}.summary .mine{color:#ffa3a1}.cell.prob{font-size:11px}.cell.p-safe{background:#1f5a4a;color:#b5ffd1;box-shadow:inset 0 0 0 1px #9af5d4}.cell.p-mine{background:#8f313b;color:#ffd1cc;box-shadow:inset 0 0 0 1px #ff7e85}.cell.p-risk{color:#f4f8fa;box-shadow:inset 0 0 0 1px rgba(228,238,247,.28)}.cell.p-choice{outline:2px solid #b4cfff;outline-offset:-2px}.decisionLine{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:9px 0 0;font-size:13px}.decisionLine[hidden]{display:none}.decisionLine strong{color:#b4cfff}.decisionLine button{padding:5px 9px;font-size:12px}.decisionLine .detail{color:var(--muted)}</style>
+</head>
+<body><main>
+<header><h1>Replay Board Recognizer</h1></header>
+<div class="layout">
+<section class="panel"><h2>Ảnh đầu vào</h2><div class="bar"><label class="file" for="imageInput">Chọn ảnh replay</label><input id="imageInput" type="file" accept="image/*"><button id="auto" disabled>Tự dò lưới</button><button id="calibrate" disabled>Căn lưới 2 điểm</button><button class="primary" id="recognize" disabled>Nhận dạng</button></div>
+<div class="canvasBox"><canvas id="preview" width="800" height="100"></canvas></div><div id="status" class="status" role="status" hidden></div></section>
+<section class="panel"><div class="resultHead"><h2 id="resultHeading">Kết quả nhận dạng</h2><div class="bar"><button id="solve" disabled>Tính xác suất</button><button id="view" disabled>Hiện xác suất</button></div></div><div class="stats"><div class="stat"><span>Ô đóng</span><strong id="covered">—</strong></div><div class="stat"><span>Cờ</span><strong id="flags">—</strong></div><div class="stat"><span>Mìn còn lại</span><strong id="minecount">—</strong></div><div class="stat"><span>Cần kiểm tra</span><strong id="unknown">—</strong></div></div><div class="boardWrap"><div class="board" id="board"></div></div><div class="summary" id="summary" hidden><span><strong id="safeCount">0</strong> ô an toàn</span><span><strong class="mine" id="sureMineCount">0</strong> mìn chắc chắn</span><span>Thấp nhất: <strong id="lowest">—</strong></span></div><div id="decisionLine" class="decisionLine" hidden><button id="decisionBtn">Đánh giá replay</button><strong id="decisionPick" hidden></strong><span id="decisionDetail" class="detail" hidden></span></div>
+<div class="bar"><span>Sửa ô:</span><select id="edit"><option value="?">Chưa chắc (?)</option><option value="#">Ô đóng (#)</option><option value="F">Cờ (F)</option><option value="0">Trống (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="bulkCovered" hidden>Đổi ? thành ô đóng</button><button id="copy" disabled>Sao chép JSON</button><button id="save" disabled>Lưu JSON</button></div></section></div>
+
+</main>
+<script>
+"use strict";
+const ROWS=16,COLS=30;
+const $=id=>document.getElementById(id);
+const preview=$("preview"), ctx=preview.getContext("2d"), src=document.createElement("canvas"), sc=src.getContext("2d",{willReadFrequently:true});
+let raster=null, crop=null, state=[], picking=0, first=null, imageName="";
+let result=null,showProb=false,solving=false,worker=null,serial=0;
+let decisionResult=null,decisionWorker=null,decisionSerial=0,analyzing=false;
+// Exact model counting for static Minesweeper replay positions.
+function solveMineProbabilities(rows,totalMines=99,options={}){
+  const H=rows.length,W=rows[0]?.length||0,N=W*H;
+  const begin=Date.now(),deadline=begin+(options.maxMs??4000),maxNodes=options.maxNodes??3000000;
+  let nodes=0;
+  const fail=(msg)=>{throw new Error(msg);};
+  if(!H||!W||rows.some(r=>r.length!==W)||!Number.isInteger(totalMines)||totalMines<0||totalMines>N)fail('Kích thước hoặc tổng số mìn không hợp lệ.');
+  const board=rows.flat().map(String),hidden=[],fixed=new Map();let flags=0;
+  for(let i=0;i<N;i++){let v=board[i];if(v==='#')hidden.push(i);else if(v==='F')flags++;else if(!/^[0-8]$/.test(v))fail('Còn ô chưa xác nhận; hãy sửa các ô (?).');}
+  let minesLeft=totalMines-flags;
+  if(minesLeft<0||minesLeft>hidden.length)fail('Số mìn còn lại không hợp lệ.');
+  const neighbors=i=>{let out=[],r=Math.floor(i/W),c=i%W;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){if(!dr&&!dc)continue;let y=r+dr,x=c+dc;if(y>=0&&y<H&&x>=0&&x<W)out.push(y*W+x);}return out;};
+  function checkTime(){if(++nodes>maxNodes||(nodes%1024===0&&Date.now()>deadline))fail('Bàn này quá phức tạp để tính chính xác trong giới hạn hiện tại.');}
+  let constraints=[];
+  for(let i=0;i<N;i++)if(/^[0-8]$/.test(board[i])){let cells=[],k=+board[i];for(const j of neighbors(i)){if(board[j]==='F')k--;else if(board[j]==='#')cells.push(j);}if(k<0||k>cells.length)fail(`Mâu thuẫn tại hàng ${Math.floor(i/W)+1}, cột ${i%W+1}. Kiểm tra ảnh và cờ.`);if(cells.length)constraints.push({cells:cells.sort((a,b)=>a-b),k});}
+  // Propagate guaranteed cells and reduce duplicate constraints. The global budget can also force all remaining cells.
+  function assign(i,v){if(fixed.has(i)){if(fixed.get(i)!==v)fail('Các số và cờ đang mâu thuẫn.');return false;}fixed.set(i,v);return true;}
+  let changed=true;
+  while(changed){changed=false;let dedup=new Map();for(const c of constraints){let cells=[],k=c.k;for(const i of c.cells){if(fixed.has(i))k-=fixed.get(i);else cells.push(i);}if(k<0||k>cells.length)fail('Các số và cờ đang mâu thuẫn.');if(!cells.length)continue;if(k===0||k===cells.length){for(const i of cells)if(assign(i,k===0?0:1))changed=true;continue;}let key=cells.join(',');if(dedup.has(key)&&dedup.get(key).k!==k)fail('Hai ràng buộc trùng ô nhưng khác số mìn.');dedup.set(key,{cells,k});}constraints=[...dedup.values()];
+    let fixedMines=0;for(const v of fixed.values())fixedMines+=v;let remain=minesLeft-fixedMines,unresolved=hidden.length-fixed.size;if(remain<0||remain>unresolved)fail('Mâu thuẫn với tổng số mìn còn lại.');if(unresolved&&(remain===0||remain===unresolved))for(const i of hidden)if(!fixed.has(i)&&assign(i,remain===0?0:1))changed=true;
+  }
+  // Partition constrained variables into connected components.
+  const frontier=new Set(constraints.flatMap(c=>c.cells)),byVar=new Map();for(let ci=0;ci<constraints.length;ci++)for(const i of constraints[ci].cells){if(!byVar.has(i))byVar.set(i,[]);byVar.get(i).push(ci);}
+  let groups=[],visited=new Set();for(const seed of frontier){if(visited.has(seed))continue;let vars=[],queue=[seed],indexes=new Set();visited.add(seed);for(let at=0;at<queue.length;at++){let i=queue[at];vars.push(i);for(const ci of byVar.get(i)||[]){indexes.add(ci);for(const j of constraints[ci].cells)if(!visited.has(j)){visited.add(j);queue.push(j);}}}groups.push({vars,cs:[...indexes].map(i=>constraints[i])});}
+  const free=hidden.filter(i=>!fixed.has(i)&&!frontier.has(i));let fixedMines=0;for(const v of fixed.values())fixedMines+=v;const R=minesLeft-fixedMines;
+  // Enumerate each local component with early contradiction pruning.
+  function enumerate(g){
+    const vars=g.vars.slice().sort((a,b)=>(byVar.get(b)?.length||0)-(byVar.get(a)?.length||0)||a-b),index=new Map(vars.map((i,j)=>[i,j]));let m=vars.length,cs=g.cs.map(c=>({need:c.k,left:c.cells.length,vars:c.cells.map(i=>index.get(i))})),touch=Array.from({length:m},()=>[]);cs.forEach((c,k)=>c.vars.forEach(i=>touch[i].push(k)));
+    const count=Array(m+1).fill(0n),mine=Array.from({length:m},()=>Array(m+1).fill(0n)),picked=new Int8Array(m);
+    function visit(pos,k){checkTime();if(k>R)return;if(pos===m){count[k]++;for(let j=0;j<m;j++)if(picked[j])mine[j][k]++;return;}
+      let force=-1;for(const j of touch[pos]){const c=cs[j];let v=c.need===0?0:c.need===c.left?1:-1;if(v!==-1){if(force!==-1&&v!==force)return;force=v;}}
+      for(let v=0;v<=1;v++){if(force!==-1&&v!==force)continue;picked[pos]=v;let good=true;for(const j of touch[pos]){let c=cs[j];c.left--;c.need-=v;if(c.need<0||c.need>c.left)good=false;}if(good)visit(pos+1,k+v);for(const j of touch[pos]){let c=cs[j];c.left++;c.need+=v;}}
+    }visit(0,0);if(count.every(x=>x===0n))fail('Không tồn tại cấu hình phù hợp với các số và cờ.');return {vars,count,mine};
+  }
+  const enumerated=groups.map(enumerate),memo=new Map();function choose(n,k){if(k<0||k>n||n<0)return 0n;k=Math.min(k,n-k);const key=n+':'+k;if(memo.has(key))return memo.get(key);let a=1n;for(let i=1;i<=k;i++)a=a*BigInt(n-i+1)/BigInt(i);memo.set(key,a);return a;}
+  function conv(a,b){let out=Array(Math.min(R+1,a.length+b.length-1)).fill(0n);for(let i=0;i<a.length;i++){if(a[i]===0n)continue;for(let j=0;j<b.length&&i+j<out.length;j++)if(b[j]!==0n)out[i+j]+=a[i]*b[j];}return out;}
+  const G=enumerated.length,pre=[[1n]],suf=Array(G+1);for(let g=0;g<G;g++)pre.push(conv(pre[g],enumerated[g].count));suf[G]=[1n];for(let g=G-1;g>=0;g--)suf[g]=conv(enumerated[g].count,suf[g+1]);const all=pre[G];
+  let Z=0n;for(let k=0;k<all.length;k++)Z+=all[k]*choose(free.length,R-k);if(Z===0n)fail('Không tồn tại cấu hình phù hợp với tổng số mìn còn lại.');
+  const numerators=new Map();for(const [i,v] of fixed)numerators.set(i,v?Z:0n);
+  for(let g=0;g<G;g++){const e=enumerated[g],other=conv(pre[g],suf[g+1]),weights=e.count.map((_,k)=>other.reduce((sum,v,j)=>sum+v*choose(free.length,R-k-j),0n));for(let j=0;j<e.vars.length;j++){let num=0n;for(let k=0;k<weights.length;k++)num+=e.mine[j][k]*weights[k];numerators.set(e.vars[j],num);}}
+  if(free.length){let v=0n;for(let k=0;k<all.length;k++)v+=all[k]*choose(free.length-1,R-k-1);for(const i of free)numerators.set(i,v);}
+  let sum=0n,min=Z,minimum=[],safe=0,certainMines=0;for(const i of hidden){let m=numerators.get(i);if(m===undefined||m<0n||m>Z)fail('Lỗi kiểm tra mô hình.');sum+=m;if(m===0n)safe++;if(m===Z)certainMines++;else if(m<min){min=m;minimum=[i];}else if(m===min)minimum.push(i);}
+  if(sum!==BigInt(minesLeft)*Z)fail('Lỗi bất biến tổng xác suất.');
+  function fmt(num,digits){let scale=10n**BigInt(digits),rounded=(num*100n*scale*2n+Z)/(Z*2n);return Number(rounded)/Number(scale);}
+  const probabilities=Array(N).fill(null);for(const [i,num] of numerators){let exact=num===0n?0:num===Z?100:null,rounded=fmt(num,0),label=exact!==null?String(exact):rounded===0?'<1':rounded===100?'>99':String(rounded);probabilities[i]={label,percent:fmt(num,6),exact,ways:num.toString()};}
+  return {probabilities,solutions:Z.toString(),safe,certainMines,best:minimum,lowest:minimum.length?fmt(min,6):null,groupSizes:enumerated.map(g=>g.vars.length),free:free.length,fixed:fixed.size,nodes,ms:Date.now()-begin};
+}
+
+function say(s=""){const el=$("status");el.textContent=s;el.hidden=!s;}
+function pixel(data,x,y){x=Math.max(0,Math.min(data.width-1,Math.round(x)));y=Math.max(0,Math.min(data.height-1,Math.round(y)));let i=(y*data.width+x)*4;return [data.data[i],data.data[i+1],data.data[i+2]];}
+function hsv([r,g,b]){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){h=mx===r?60*((g-b)/d%6):mx===g?60*((b-r)/d+2):60*((r-g)/d+4);if(h<0)h+=360;}return {h,s:mx?d/mx:0,v:mx};}
+function avg(a){return a.length?a.reduce((x,y)=>x+y,0)/a.length:0;}
+function med(a){if(!a.length)return 0;return a.sort((x,y)=>x-y)[Math.floor(a.length/2)];}
+// Classification uses colors plus a bevel cue. Distinct colors 1–6 match the supplied theme; neutral/ambiguous symbols are left for manual correction.
+
+// Neutral 7/8 glyphs are distinguished by geometry, not brightness alone.
+// This rejects unshaped highlights, flags, and revealed mine symbols.
+function recognizeNeutralDigit(data,x,y,w,h,theme){
+ const N=28,mask=new Uint8Array(N*N),lumas=new Float32Array(N*N),queue=new Int16Array(N*N);
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+  const p=pixel(data,x+(.10+(i+.5)*.80/N)*w,y+(.10+(j+.5)*.80/N)*h),lum=(p[0]+p[1]+p[2])/3,k=j*N+i;
+  lumas[k]=lum;
+  if(Math.max(...p)-Math.min(...p)<38&&(theme==="light"?lum<160:lum>108))mask[k]=1;
+ }
+ let largest=[];
+ const visited=new Uint8Array(N*N);
+ for(let k=0;k<mask.length;k++){
+  if(!mask[k]||visited[k])continue;let a=0,b=1;queue[0]=k;visited[k]=1;
+  while(a<b){const t=queue[a++],c=t%N,r=Math.floor(t/N);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const xx=c+dx,yy=r+dy;if(xx<0||xx>=N||yy<0||yy>=N)continue;const z=yy*N+xx;if(mask[z]&&!visited[z]){visited[z]=1;queue[b++]=z;}}}
+  if(b>largest.length)largest=Array.from(queue.slice(0,b));
+ }
+ if(largest.length<95)return null;
+ let x0=N,x1=-1,y0=N,y1=-1;
+ for(const k of largest){const c=k%N,r=Math.floor(k/N);x0=Math.min(x0,c);x1=Math.max(x1,c);y0=Math.min(y0,r);y1=Math.max(y1,r);}
+ const bw=x1-x0+1,bh=y1-y0+1;
+ if(bw<14||bh<14||bw>26||bh>26||bw/bh<.67||bw/bh>1.40||Math.abs((x0+x1+1)/2-N/2)>3.5||Math.abs((y0+y1+1)/2-N/2)>3.5)return null;
+ // The principal stroke must comprise most of the interior foreground.
+ let total=0;for(const v of mask)total+=v;if(largest.length<total*.78)return null;
+ const glyph=new Uint8Array(N*N),ink=[];for(const k of largest){glyph[k]=1;ink.push(lumas[k]);}
+ const intensity=med(ink),density=largest.length/(bw*bh);
+ function band(lo,hi){let count=0,sum=0,rows=0,holes=0,wide=0;for(let r=y0;r<=y1;r++){
+  const v=(r-y0+.5)/bh;if(v<lo||v>=hi)continue;rows++;let n=0,left=N,right=-1;
+  for(let c=x0;c<=x1;c++)if(glyph[r*N+c]){count++;n++;sum+=(c-x0+.5)/bw;left=Math.min(left,c);right=Math.max(right,c);}
+  if(n/bw>.69)wide++;
+  if(n>0&&left-x0<bw*.25&&right-x0>bw*.70&&right-left+1-n>=Math.max(2,bw*.14))holes++;
+ }return {fill:count/Math.max(1,rows*bw),center:sum/Math.max(1,count),gap:holes/Math.max(1,rows),wide:wide/Math.max(1,rows)};}
+ const top=band(0,.23),upper=band(.23,.43),middle=band(.43,.62),lower=band(.62,.82),bottom=band(.82,1);
+ const is7=theme==="light"?intensity<75:intensity>=112&&intensity<179;
+ const is8=theme==="light"?intensity>=75&&intensity<150:intensity>=168;
+ if(is7&&density>.31&&density<.63&&top.fill>.70&&top.wide>.50&&upper.center>.64&&middle.center>.58&&bottom.center<upper.center-.14&&bottom.fill<.55&&upper.gap<.18&&lower.gap<.18)return "7";
+ if(is8&&density>.60&&density<.94&&top.fill>.63&&middle.fill>.64&&bottom.fill>.61&&upper.gap>=.40&&lower.gap>=.40&&Math.abs(upper.center-.5)<.20&&Math.abs(lower.center-.5)<.20)return "8";
+ return null;
+}
+
+// MSO highlights keep the same raised tile geometry; only the background is tinted.
+function isBlueHighlight(p,theme){
+ const [r,g,b]=p;
+ return theme==="light"?b>=160&&b-r>=24&&b-g>=9&&g-r>=10&&r>=105: b-r>=40&&b-g>=20&&g-r>=16&&r>=25&&r<=110&&g<=165&&b<=215;
+}
+function highlightedBase(samples,bevel){
+ return samples>=.53&&bevel>=4;
+}
+// Read a glyph in its own hue family so compression-induced brightness changes
+// do not turn a light-theme 1 into 4 or 3 into 5.
+function lightGlyphShape(points){
+ if(points.length<12)return null;
+ let x0=24,x1=0,y0=24,y1=0;
+ for(const [x,y] of points){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+ let w=x1-x0+1,h=y1-y0+1;
+ if(w<4||h<8||h>20)return null;
+ let left=0,right=0;
+ for(const [x,y] of points){let u=(x-x0+.5)/w,v=(y-y0+.5)/h;if(v>.18&&v<.48){if(u<.4)left++;if(u>.6)right++;}}
+ return {ratio:w/h,upper:(right-left)/Math.max(1,right+left),upperCount:left+right};
+}
+function classify(data,x,y,w,h){
+ const counts=[0,0,0,0,0,0,0],values=[],neutrals=[],core=[],top=[],left=[],bottom=[],right=[];let white=0,flagRed=0,neutralBright=0,darkGlyph=0,n=0,tinted=0;
+ for(let j=0;j<24;j++)for(let i=0;i<24;i++){
+  let u=(i+.5)/24,v=(j+.5)/24,p=pixel(data,x+u*w,y+v*h),q=hsv(p),lum=(p[0]+p[1]+p[2])/3;
+  if(u>.26&&u<.74&&v>.26&&v<.74)core.push(lum);
+  if(u>.14&&u<.86&&v>.14&&v<.86){n++;values.push(lum);if(isBlueHighlight(p,"dark"))tinted++;if(q.s<.28){neutrals.push(lum);if(q.v>.68)white++;if(q.v>.5)neutralBright++;if(q.v<.14)darkGlyph++;}
+   if(q.s>.30&&q.v>.45){if(q.h>=190&&q.h<229)counts[1]++;else if(q.h>=82&&q.h<159)counts[2]++;else if(q.h>=326||q.h<15){counts[3]++;if(q.h<14||q.h>351)flagRed++;}else if(q.h>=255&&q.h<326)counts[4]++;else if(q.h>=23&&q.h<70)counts[5]++;else if(q.h>=159&&q.h<190)counts[6]++;}
+  }
+  if(u>.17&&u<.83&&v>.035&&v<.13)top.push(lum);
+  if(v>.17&&v<.83&&u>.035&&u<.13)left.push(lum);
+  if(u>.17&&u<.83&&v>.87&&v<.965)bottom.push(lum);
+  if(v>.17&&v<.83&&u>.87&&u<.965)right.push(lum);
+ }
+ const base=med(values), bevel=(avg(top)+avg(left)-avg(bottom)-avg(right))/2;
+ const sortedCore=core.slice().sort((a,b)=>a-b),coreBase=med(core),coreSpread=sortedCore[Math.floor(sortedCore.length*.90)]-sortedCore[Math.floor(sortedCore.length*.10)];
+ const features={bevel,base,coreBase,coreSpread};
+ if(flagRed/n>.006&&white/n>.024)return {value:'F',confidence:'high',...features};
+ if(highlightedBase(tinted/n,bevel)&&flagRed/n<.012&&white/n<.04)return {value:'#',confidence:'high',...features};
+ let best=1;for(let k=2;k<=6;k++)if(counts[k]>counts[best])best=k;
+ const colored=counts.reduce((a,b)=>a+b,0);
+ if(counts[best]>=Math.max(7,n*.025)&&counts[best]>=colored*.55){if(bevel>24&&best===3)return {value:'?',confidence:'low',...features};return {value:String(best),confidence:'medium',...features};}
+ if(neutralBright/n>.045){const d=recognizeNeutralDigit(data,x,y,w,h,"dark");if(d)return {value:d,confidence:"high",...features};}
+ // A raised, uniform grey tile is covered even when its bevel contains bright or dark pixels. Test the core before rejecting neutral border contrast.
+ const plainCore=coreSpread<=24&&coreBase>=35&&coreBase<=120;
+ if(plainCore&&(bevel>=6||(coreBase>=66&&coreSpread<=16))&&colored<=n*.12)return {value:'#',confidence:bevel>=6?'high':'medium',...features};
+ if(colored>n*.016||neutralBright>n*.045||darkGlyph>n*.09)return {value:'?',confidence:'low',...features};
+ if(plainCore&&(bevel>10||base>67))return {value:'#',confidence:'medium',...features};
+ if(base<68&&bevel<10&&coreSpread<24)return {value:'0',confidence:'medium',...features};
+ return {value:'?',confidence:'low',...features};
+}
+// Fit likely dark grid lines near the expected screenshot layout. Manual corner calibration remains available.
+function fitAxis(data,axis,start,pitch,count,from,to){
+ let size=axis==='x'?data.width:data.height,projection=new Float64Array(size),steps=80;
+ let a=Math.max(1,Math.floor(start-pitch*1.0)),b=Math.min(size-2,Math.ceil(start+pitch*(count+1.0)));
+ for(let i=a;i<=b;i++){let z=0;for(let j=0;j<steps;j++){let q=from+(to-from)*(j+.5)/steps;const p=axis==='x'?pixel(data,i,q):pixel(data,q,i);z+=(p[0]+p[1]+p[2])/3;}projection[i]=z/steps;}
+ let best={cost:Infinity,start,pitch};
+ for(let d=-pitch*.28;d<=pitch*.28;d+=.65)for(let k=-.5;k<=.5;k+=.05){let s=start+d,p=pitch+k,total=0;for(let j=0;j<=count;j++){let v=Math.round(s+j*p);if(v<1||v>=size-1){total+=1000;continue;}total+=Math.min(projection[v-1]||255,projection[v]||255,projection[v+1]||255);}total+=Math.abs(d)*.7+Math.abs(k)*count*.8;if(total<best.cost)best={cost:total,start:s,pitch:p};}
+ return best;
+}
+// Find a rectangular Expert grid from repeated image features, not fixed screen coordinates.
+function locateExpertGridCandidates(data,options={}){
+ const COLS=30,ROWS=16,scale=Math.max(1,Math.max(data.width,data.height)/1900),W=Math.round(data.width/scale),H=Math.round(data.height/scale),sx=data.width/W,sy=data.height/H;
+ if(W<180||H<96)return [];
+ const lum=new Float32Array(W*H);for(let y=0;y<H;y++){let yy=Math.min(data.height-1,Math.round(y*sy));for(let x=0;x<W;x++){let xx=Math.min(data.width-1,Math.round(x*sx)),i=(yy*data.width+xx)*4;lum[y*W+x]=(data.data[i]+data.data[i+1]+data.data[i+2])/3;}}
+ function get(x,y){return lum[Math.max(0,Math.min(H-1,y))*W+Math.max(0,Math.min(W-1,x))];}
+ const stride=Math.max(1,Math.round(Math.min(W/COLS,H/ROWS)/24)),maxP=Math.min(W/COLS,H/ROWS),minP=Math.max(6,options.minPitch||7),budget=options.maxMs??2600,begin=Date.now();
+ // Strong dark boundary responses plus a little edge contrast; average over cross-axis samples.
+ function project(axis,from,to,samples=36){const len=axis==='x'?W:H,raw=new Float32Array(len),d=2;let sample=[];for(let k=0;k<samples;k++)sample.push(Math.max(0,Math.min((axis==='x'?H:W)-1,Math.round(from+(to-from)*(k+.5)/samples))));for(let i=d;i<len-d;i++){let sum=0;for(const q of sample){let a,b,v;if(axis==='x'){let o=q*W;a=lum[o+i-d];b=lum[o+i+d];v=lum[o+i];}else{a=lum[(i-d)*W+q];b=lum[(i+d)*W+q];v=lum[i*W+q];}sum+=Math.max(0,(a+b)*.5-v)+.10*Math.abs(a-b);}raw[i]=sum/samples;}const peak=new Float32Array(len);for(let i=2;i<len-2;i++)peak[i]=Math.max(raw[i-1],raw[i],raw[i+1]);return {raw,peak,len};}
+ function comb(proj,start,p,n){let boundary=0,gap=0,support=0,peak=proj.peak,raw=proj.raw,min=Infinity;for(let k=1;k<n;k++){let j=Math.round(start+k*p),v=.65*peak[j]+.35*raw[j];boundary+=v;if(v>=3.0)support++;min=Math.min(min,v);gap+=raw[Math.round(start+(k-.5)*p)];}boundary/=n-1;gap/=n-1;let ratio=support/(n-1),outside=(peak[Math.round(start-p)]||0)+(peak[Math.round(start+(n+1)*p)]||0),score=(boundary-.64*gap)*(.6+.4*ratio)+.13*min-.22*outside;return {score,boundary,gap,support:ratio};}
+ function scan(proj,n,min,max,startMin=0,startMax=Infinity,stepP=.25,stepX=2){let out=[];for(let p=min;p<=max+1e-8;p+=stepP){let best=null,end=Math.min(proj.len-n*p-1,startMax);if(end<startMin)continue;for(let x=Math.max(1,startMin);x<=end;x+=stepX){let q=comb(proj,x,p,n);if(q.support<.49||q.score<1.7)continue;if(!best||q.score>best.score)best={start:x,p,...q};}if(best)out.push(best);}out.sort((a,b)=>b.score-a.score);return out;}
+ function refine(proj,start,p,n){let best={start,p,...comb(proj,start,p,n)};for(let x=Math.max(1,start-4);x<=start+4;x+=.25)for(let k=-.45;k<=.4501;k+=.05){let t=p+k;if(t<minP-.5||x+t*n>=proj.len-1)continue;let q=comb(proj,x,t,n);if(q.score>best.score)best={start:x,p:t,...q};}return best;}
+ // Search a collection of horizontal bands: a board may occupy only part of the screenshot.
+ let raw=[];const bands=Math.min(20,Math.max(8,Math.ceil(H/65)));for(let k=0;k<bands;k++){if(Date.now()-begin>budget*.60&&raw.length)break;let y=H*(k+.5)/bands,h=Math.max(6,Math.min(28,H*.02)),pr=project('x',Math.max(2,y-h),Math.min(H-3,y+h),15);let max=0;for(let i=0;i<pr.peak.length;i++)max=Math.max(max,pr.peak[i]);if(max<3)continue;let list=scan(pr,COLS,minP,maxP,0,Infinity,.25,stride+1),kept=[];for(const q of list){if(kept.some(v=>Math.abs(v.start-q.start)<4&&Math.abs(v.p-q.p)<.45))continue;kept.push(q);if(kept.length>=5)break;}raw.push(...kept.map(v=>({...v,y})));}
+ raw.sort((a,b)=>b.score-a.score);let selected=[];for(const q of raw){if(selected.some(v=>Math.abs(v.start-q.start)<5&&Math.abs(v.p-q.p)<.5&&Math.abs(v.y-q.y)<H*.13))continue;selected.push(q);if(selected.length>=28)break;}
+ let results=[];for(const x of selected){if(Date.now()-begin>budget&&results.length>=4)break;let low=Math.max(minP-.3,x.p-1.2),high=Math.min(maxP+.1,x.p+1.2),pr=project('y',x.start+x.p*.3,x.start+x.p*(COLS-.3),84);let span=x.p*ROWS,ys=scan(pr,ROWS,low,high,Math.max(1,x.y-span-8),Math.min(H-ROWS*low-1,x.y+8),.15,1);if(!ys.length)continue;
+  for(const y0 of ys.slice(0,2)){let y=refine(pr,y0.start,y0.p,ROWS);if(Math.abs(y.p-x.p)/Math.max(y.p,x.p)>.055)continue;let px=project('x',y.start+y.p*.25,y.start+y.p*(ROWS-.25),84),xx=refine(px,x.start,x.p,COLS);if(Math.abs(xx.p-y.p)/Math.max(xx.p,y.p)>.035)continue;let py=project('y',xx.start+xx.p*.25,xx.start+xx.p*(COLS-.25),84);y=refine(py,y.start,y.p,ROWS);
+   let dark=0,light=0,total=0;for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){for(const [u,v] of [[.25,.25],[.75,.72]]){let z=get(Math.round(xx.start+(c+u)*xx.p),Math.round(y.start+(r+v)*y.p));if(z>=20&&z<=145)dark++;if(z>=150&&z<=235)light++;total++;}}let d=Math.max(dark,light)/total;if(d<.48)continue;
+   let score=(xx.score+y.score)*(.55+.45*d),quality=Math.min(xx.score,y.score),cand={x:xx.start*sx,y:y.start*sy,w:xx.p*COLS*sx,h:y.p*ROWS*sy,score,quality,dark:d,theme:light>dark?"light":"dark",support:Math.min(xx.support,y.support)};if(quality>=1.7)results.push(cand);
+  }
+ }
+ results.sort((a,b)=>b.score-a.score);let unique=[];for(const c of results){if(unique.some(u=>Math.abs(u.x-c.x)<3*sx&&Math.abs(u.y-c.y)<3*sy&&Math.abs(u.w-c.w)<8*sx&&Math.abs(u.h-c.h)<6*sy))continue;unique.push(c);if(unique.length>=12)break;}return unique;
+}
+
+
+
+// A board-wide neutral-background vote keeps the original dark palette separate
+// from the classic light palette, even when a screenshot contains surrounding UI.
+function detectBoardTheme(data,rect){
+ const samples=[],w=rect.w/COLS,h=rect.h/ROWS;
+ for(let r=0;r<ROWS;r+=2)for(let c=0;c<COLS;c+=2)for(const [u,v] of [[.22,.22],[.78,.22],[.22,.78],[.78,.78]]){
+  const p=pixel(data,rect.x+(c+u)*w,rect.y+(r+v)*h),q=hsv(p);
+  if(q.s<.22)samples.push((p[0]+p[1]+p[2])/3);
+ }
+ return med(samples)>=145?"light":"dark";
+}
+function classifyLight(data,x,y,w,h){
+ const counts=Array(7).fill(0),core=[],inner=[],top=[],bottom=[],left=[],right=[];
+ let n=0,black=0,blackLower=0,redUpper=0,neutralGray=0,brightEdge=0,edgeN=0,tinted=0,redFlag=0,darkFlag=0;const blueGlyph=[],redGlyph=[];
+ for(let j=0;j<24;j++)for(let i=0;i<24;i++){
+  const u=(i+.5)/24,v=(j+.5)/24,p=pixel(data,x+u*w,y+v*h),q=hsv(p),lum=(p[0]+p[1]+p[2])/3;
+  if(u>.27&&u<.73&&v>.27&&v<.73)core.push(lum);
+  if(u>.14&&u<.86&&v>.14&&v<.86){
+   n++;inner.push(lum);
+   if(isBlueHighlight(p,"light"))tinted++;
+   if(q.s>.34&&q.v>.18){if(q.h>=207&&q.h<=270&&p[0]<125)blueGlyph.push([i,j]);if(q.h>=335||q.h<=22)redGlyph.push([i,j]);}
+   if(v<.56&&q.s>.40&&(q.h>=322||q.h<=22)&&p[0]>p[1]+50)redFlag++;
+   if(v>.43&&lum<70&&Math.max(...p)-Math.min(...p)<45)darkFlag++;
+   if(q.s<.30&&lum<55){black++;if(v>.43)blackLower++;}
+   if(q.s<.22&&lum>=55&&lum<155)neutralGray++;
+   if(q.s>.50&&q.v>.25){
+    if(q.h>=207&&q.h<=265)counts[q.v>.72?1:4]++;
+    else if(q.h>=85&&q.h<=158)counts[2]++;
+    else if(q.h>=340||q.h<=20){counts[q.v>.71?3:5]++;if(v<.56)redUpper++;}
+    else if(q.h>158&&q.h<205)counts[6]++;
+   }
+  }
+  if(u>.2&&u<.8&&v>.035&&v<.16){top.push(lum);edgeN++;if(lum>224)brightEdge++;}
+  if(v>.2&&v<.8&&u>.035&&u<.16){left.push(lum);edgeN++;if(lum>224)brightEdge++;}
+  if(u>.2&&u<.8&&v>.84&&v<.965)bottom.push(lum);
+  if(v>.2&&v<.8&&u>.84&&u<.965)right.push(lum);
+ }
+ const base=med(inner),coreBase=med(core),coreSpread=core[Math.floor(core.length*.90)]-core[Math.floor(core.length*.10)],bevel=(avg(top)+avg(left)-avg(bottom)-avg(right))/2;
+ const features={base,coreBase,coreSpread,bevel,theme:"light"};
+ const label=(value,confidence)=>({value,confidence,...features});
+ const red=counts[3]+counts[5],colored=counts.reduce((a,b)=>a+b,0);
+ // Flags contain a red upper pennant and a near-black lower pole/base.
+ if(red/n>.012&&red/n<.32&&redUpper/n>.009&&blackLower/n>.016&&black/n>.024)return label("F","high");
+ if(tinted/n>.30&&bevel>5&&redFlag/n>.012&&darkFlag/n>.018)return label("F","high");
+ if(highlightedBase(tinted/n,bevel)&&redFlag/n<.012&&darkFlag/n<.022)return label("#","high");
+ let best=1;for(let k=2;k<=6;k++)if(counts[k]>counts[best])best=k;
+ const blue=counts[1]+counts[4];
+ if(black/n<.065&&blue>=Math.max(10,n*.055)&&blue>=colored*.75){
+   const shape=lightGlyphShape(blueGlyph);if(shape&&(shape.ratio<.79||shape.ratio<=.83&&shape.upper<-.35))return label("1","medium");if(shape&&shape.ratio>.90)return label("4","medium");
+ }
+ if(black/n<.018&&red>=Math.max(10,n*.055)&&red>=colored*.75){
+   const shape=lightGlyphShape(redGlyph);if(shape&&shape.upperCount>=5&&shape.upper>.35)return label("3","medium");if(shape&&shape.upperCount>=5&&shape.upper<-.35)return label("5","medium");
+ }
+ if(counts[best]>=Math.max(5,n*.02)&&counts[best]>=colored*.53&&black/n<.07){
+   // A red symbol on a raised tile may be a flag or revealed mine; don't guess.
+   if((best===3||best===5)&&black/n>.018)return label("?","low");
+   return label(String(best),"medium");
+ }
+ if(black/n>.045||neutralGray/n>.065){const d=recognizeNeutralDigit(data,x,y,w,h,"light");if(d)return label(d,"high");}
+ const plain=coreBase>=153&&coreBase<=230&&coreSpread<=25,lit=brightEdge/Math.max(1,edgeN);
+ if(plain&&colored/n<.025&&black/n<.025){
+   if(lit>.18||(bevel>16&&lit>.075))return label("#","high");
+   if(neutralGray/n<.12&&lit<.075&&coreSpread<=15)return label("0","medium");
+ }
+ // Preserve ambiguity for rare black/gray digits, mines revealed after loss, and bad crops.
+ return label("?","low");
+}
+
+function readCropCells(data,rect){
+ const cells=[],w=rect.w/COLS,h=rect.h/ROWS,theme=detectBoardTheme(data,rect),recognize=theme==="light"?classifyLight:classify;
+ for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)cells.push(recognize(data,rect.x+c*w,rect.y+r*h,w,h));
+ return theme==="light"?cells:recoverCoveredCells(cells);
+}
+function cropChecks(cells){
+ let flags=0,unknown=0,covered=0,clues=0,violations=0;
+ for(let i=0;i<cells.length;i++){
+  const v=cells[i].value;if(v==='F'){flags++;continue;}if(v==='?'){unknown++;continue;}if(v==='#'){covered++;continue;}
+  if(!/^[0-8]$/.test(v))continue;clues++;let f=0,u=0,r=Math.floor(i/COLS),c=i%COLS;
+  for(let y=Math.max(0,r-1);y<=Math.min(ROWS-1,r+1);y++)for(let x=Math.max(0,c-1);x<=Math.min(COLS-1,c+1);x++){
+   if(x===c&&y===r)continue;const z=cells[y*COLS+x].value;if(z==='F')f++;else if(z==='#'||z==='?')u++;
+  }
+  if(+v<f||+v>f+u)violations++;
+ }
+ return {flags,unknown,covered,clues,violations,countMismatch:Math.max(0,flags-99,99-flags-covered-unknown)};
+}
+
+// Light-theme frame fallback: locate a contiguous bright replay image in a
+// screenshot. Geometry is only a proposal; all 480 cells must still validate.
+function lightFrameBounds(data){
+ const scale=Math.max(1,Math.max(data.width,data.height)/1000),W=Math.round(data.width/scale),H=Math.round(data.height/scale),sx=data.width/W,sy=data.height/H;
+ const mask=new Uint8Array(W*H),queue=new Int32Array(W*H),regions=[];
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const i=(Math.min(data.height-1,Math.round(y*sy))*data.width+Math.min(data.width-1,Math.round(x*sx)))*4,r=data.data[i],g=data.data[i+1],b=data.data[i+2];
+  if((r+g+b)/3>=105&&Math.max(r,g,b)-Math.min(r,g,b)<70)mask[y*W+x]=1;
+ }
+ for(let seed=0;seed<mask.length;seed++){
+  if(!mask[seed])continue;let first=0,last=1,x0=W,x1=0,y0=H,y1=0;queue[0]=seed;mask[seed]=0;
+  while(first<last){const k=queue[first++],x=k%W,y=Math.floor(k/W);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+   if(x>0&&mask[k-1]){mask[k-1]=0;queue[last++]=k-1;}if(x<W-1&&mask[k+1]){mask[k+1]=0;queue[last++]=k+1;}
+   if(y>0&&mask[k-W]){mask[k-W]=0;queue[last++]=k-W;}if(y<H-1&&mask[k+W]){mask[k+W]=0;queue[last++]=k+W;}
+  }
+  const w=(x1-x0+1)*sx,h=(y1-y0+1)*sy;if(w>=210&&w/h>=1.38&&w/h<=1.76&&last/(x1-x0+1)/(y1-y0+1)>.52)regions.push({x:x0*sx,y:y0*sy,w,h,area:last});
+ }
+ return regions.sort((a,b)=>b.area-a.area).slice(0,3);
+}
+function refineLightFrame(data,candidates){
+ let best=null;
+ for(const frame of lightFrameBounds(data)){
+  const p=frame.w/31.7,close=candidates.filter(g=>g.theme==="light"&&Math.abs(g.w/COLS-p)<p*.08);
+  if(!close.length)continue;
+  const pitches=[p,...close.slice(0,2).map(g=>g.w/COLS)].filter((v,i,a)=>a.findIndex(u=>Math.abs(v-u)<.035)===i);
+  for(const pitch of pitches)for(const dx of [0,.08,-.08,.15,-.15])for(const dy of [0,.08,-.08,.15,-.15]){
+   const rect={x:frame.x+(frame.w-pitch*COLS)/2+dx*pitch,y:frame.y+3.52*pitch+dy*pitch,w:pitch*COLS,h:pitch*ROWS};
+   if(rect.x<0||rect.y<0||rect.x+rect.w>data.width||rect.y+rect.h>data.height||detectBoardTheme(data,rect)!=="light")continue;
+   const cells=readCropCells(data,rect),q=cropChecks(cells),cost=q.violations*5+q.unknown+q.countMismatch*3;
+   if(q.unknown>150||q.violations>Math.max(8,q.clues*.12)||q.countMismatch>20)continue;
+   if(!best||cost<best.cost){best={rect,cells,cost};if(cost===0)return best;}
+  }
+ }
+ return best;
+}
+
+function autoCrop(data){
+ const candidates=locateExpertGridCandidates(data).filter(g=>g.quality>=4&&g.dark>=(g.theme==="light"?.48:.70)&&g.support>=.7);
+ let best=null;
+ for(const g of candidates.slice(0,8)){
+  if(best&&best.rank>=g.score+.25)break;
+  const px=g.w/COLS,py=g.h/ROWS;
+  const a=fitAxis(data,'x',g.x,px,COLS,g.y+py*.8,g.y+g.h-py*.8),b=fitAxis(data,'y',g.y,py,ROWS,g.x+px*.8,g.x+g.w-px*.8);
+  const aligned={x:a.start,y:b.start,w:a.pitch*COLS,h:b.pitch*ROWS};
+  const theme=detectBoardTheme(data,g),squareY={x:g.x,y:g.y+(g.h-px*ROWS)/2,w:g.w,h:px*ROWS};
+  const variants=theme==="light"?[g,squareY,{...squareY,y:squareY.y+px*.04},{...squareY,y:squareY.y-px*.04},aligned]:[aligned,g];
+  for(const [i,rect] of variants.entries()){
+   if(rect.x<0||rect.y<0||rect.x+rect.w>data.width+.5||rect.y+rect.h>data.height+.5)continue;
+   const cells=readCropCells(data,rect),q=cropChecks(cells);
+   // Never silently accept a very ambiguous or physically inconsistent crop.
+   if(q.unknown>150||q.violations>Math.max(8,q.clues*.12)||q.countMismatch>20)continue;
+   const rank=g.score-2.8*q.violations-.25*q.unknown-2*q.countMismatch+(i===0?.25:0);
+   if(!best||rank>best.rank)best={rect,cells,rank,checks:q};
+  }
+ }
+ if(candidates.some(g=>g.theme==="light")&&(!best||best.checks.unknown||best.checks.violations||best.checks.countMismatch)){
+  const retry=refineLightFrame(data,candidates);
+  if(retry&&retry.cost<(best?best.checks.violations*5+best.checks.unknown+best.checks.countMismatch*3:Infinity))best={rect:retry.rect,cells:retry.cells,checks:cropChecks(retry.cells)};
+ }
+ return best;
+}
+function draw(){if(!raster)return;ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(src,0,0);if(!crop)return;ctx.save();ctx.strokeStyle='rgba(102,237,210,.86)';ctx.lineWidth=Math.max(1,preview.width/1000);for(let r=0;r<=ROWS;r++){let y=crop.y+r*crop.h/ROWS;ctx.beginPath();ctx.moveTo(crop.x,y);ctx.lineTo(crop.x+crop.w,y);ctx.stroke();}for(let c=0;c<=COLS;c++){let x=crop.x+c*crop.w/COLS;ctx.beginPath();ctx.moveTo(x,crop.y);ctx.lineTo(x,crop.y+crop.h);ctx.stroke();}ctx.strokeStyle='#e9ed87';ctx.lineWidth=3;ctx.strokeRect(crop.x,crop.y,crop.w,crop.h);ctx.restore();}
+function formatJSON(){return JSON.stringify({image:imageName,width:COLS,height:ROWS,total_mines:99,flag_count:state.filter(x=>x.value==='F').length,unknown_count:state.filter(x=>x.value==='?').length,rows:Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(c=>c.value))},null,2);}
+// Retrospective analysis of a static, authorized replay position. Uses exact
+// conditional model counts for two-step metrics and an exact small-endgame DP.
+function analyzeReplayDecisions(rows,totalMines,base,options={}){
+ const start=Date.now(),deadline=start+(options.maxMs??6000),W=rows[0].length,H=rows.length,N=W*H,Z=BigInt(base.solutions);
+ // No Flag: exact 100% closed cells are fixed mines for analysis only.
+ // Keep the original recognized board, actual flags, and displayed probabilities unchanged.
+ if(base.safe)return {mode:'logic',ranked:[],pairs:[],ms:Date.now()-start};
+ rows=rows.map(row=>row.map(String));const probabilities=base.probabilities.slice();let inferredMines=0;
+ for(let i=0;i<N;i++){
+  const p=probabilities[i];if(rows[Math.floor(i/W)][i%W]==='#'&&p?.exact===100&&BigInt(p.ways)===Z){
+   rows[Math.floor(i/W)][i%W]='F';probabilities[i]=null;inferredMines++;
+  }
+ }
+ base={...base,probabilities,certainMines:base.certainMines-inferredMines};
+ const board=rows.flat(),closed=board.map((v,i)=>v==='#'?i:-1).filter(i=>i>=0),R=totalMines-board.filter(x=>x==='F').length;
+ if(!closed.length||Z===0n)return {mode:'none',ranked:[],pairs:[],ms:Date.now()-start};
+ const near=i=>{let out=[],r=Math.floor(i/W),c=i%W;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){if(!dr&&!dc)continue;let y=r+dr,x=c+dc;if(y>=0&&y<H&&x>=0&&x<W)out.push(y*W+x);}return out;};
+ const adj=Array.from({length:N},(_,i)=>new Set(near(i))),frac=n=>Number((n*1000000n+Z/2n)/Z)/10000;
+ const failTime=()=>{if(Date.now()>deadline)throw new Error('Decision analysis time limit');};
+ const isImpossible=e=>/Mâu thuẫn|mâu thuẫn|Không tồn tại|Số mìn còn lại không hợp lệ/.test(e.message);
+ function copyWith(i,v,j,w){let a=rows.map(r=>r.slice());a[Math.floor(i/W)][i%W]=v;if(j!==undefined)a[Math.floor(j/W)][j%W]=w;return a;}
+ function marks(pairs){return new Set(pairs.flat());}
+ // Conservative structural 50/50 test: no revealable third tile can distinguish a swap,
+ // all existing clues are invariant, and the two cells are mutually exclusive mines.
+ function structuralPairs(){const half=closed.filter(i=>2n*BigInt(base.probabilities[i].ways)===Z),pairs=[];
+  for(let x=0;x<half.length;x++)for(let y=x+1;y<half.length;y++){if(Date.now()>deadline)return pairs;let i=half[x],j=half[y],same=true;for(let k=0;k<N;k++){if(k===i||k===j||board[k]==='F'||(board[k]==='#'&&base.probabilities[k]?.exact===100))continue;if(adj[k].has(i)!==adj[k].has(j)){same=false;break;}}if(!same)continue;
+   try{solveMineProbabilities(copyWith(i,'F',j,'F'),totalMines,{maxMs:Math.max(50,Math.min(600,deadline-Date.now()))});}catch(e){if(isImpossible(e))pairs.push([i,j]);}
+  }return pairs;
+ }
+ function deep(){
+  if(Z>BigInt(options.maxModels??500)||closed.length>26)return null;
+  const deepDeadline=Math.min(deadline,Date.now()+(options.deepMaxMs??2600));const checkDeep=()=>{if(Date.now()>deepDeadline)throw new Error("Deep-analysis time limit");};
+  const M=Number(Z),m=closed.length,index=new Map(closed.map((i,j)=>[i,j])),constraints=[],touch=Array.from({length:m},()=>[]);
+  for(let i=0;i<N;i++)if(/^[0-8]$/.test(board[i])){let ns=near(i),k=+board[i]-ns.filter(j=>board[j]==='F').length,vars=ns.filter(j=>index.has(j)).map(j=>index.get(j));if(vars.length){const ci=constraints.length;constraints.push({need:k,left:vars.length});for(const x of vars)touch[x].push(ci);}}
+  const order=Array.from({length:m},(_,i)=>i).sort((a,b)=>touch[b].length-touch[a].length||a-b),models=[];let enumNodes=0;
+  function enumerate(pos,k,mask){if(++enumNodes%1024===0)checkDeep();if(enumNodes>2500000)throw new Error('Enumeration limit');if(k>R||k+m-pos<R)return;if(pos===m){models.push(mask);return;}const v=order[pos];for(let q=0;q<=1;q++){let good=true;for(const c of touch[v]){const x=constraints[c];x.left--;x.need-=q;if(x.need<0||x.need>x.left)good=false;}if(good)enumerate(pos+1,k+q,mask|(q<<v));for(const c of touch[v]){const x=constraints[c];x.left++;x.need+=q;}}}
+  enumerate(0,0,0);if(models.length!==M)throw Error('Exact enumeration disagrees with probability engine');
+  function pop32(n){let k=0;while(n){n&=n-1;k++;}return k;}
+  // One bit per valid layout. Group outcomes by number 0..8, or index 9 for a mine.
+  const groups=closed.map((i,j)=>{const groups=Array(10).fill(0n),ns=near(i),f=ns.filter(k=>board[k]==='F').length;let mask=0;for(const k of ns)if(index.has(k))mask|=1<<index.get(k);for(let p=0;p<M;p++){const v=models[p],outcome=(v&(1<<j))?9:f+pop32(v&mask);groups[outcome]|=1n<<BigInt(p);}return groups;});
+  const all=(1n<<BigInt(M))-1n,set=new Set(models),pairs=[];
+  function pop(n){let k=0;while(n){n&=n-1n;k++;}return k;}
+  for(let i=0;i<m;i++)for(let j=i+1;j<m;j++){if((groups[i][9]^groups[j][9])!==all||pop(groups[i][9])*2!==M)continue;let swap=(1<<i)|(1<<j);if(!models.every(v=>set.has(v^swap)))continue;let witnesses=false;for(let k=0;k<m;k++)if(k!==i&&k!==j&&groups[k][9]!==all&&adj[closed[k]].has(closed[i])!==adj[closed[k]].has(closed[j])){witnesses=true;break;}if(!witnesses)pairs.push([closed[i],closed[j]]);}
+  const pairCells=marks(pairs),memo=new Map();let visited=0;
+  function win(S){if(!S)return 0;if((S&(S-1n))===0n)return 1;let cached=memo.get(S);if(cached!==undefined)return cached;if(++visited%128===0)checkDeep();if(visited>250000)throw Error('Deep-analysis state limit');let risky=[];for(let j=0;j<m;j++){let chunks=groups[j].slice(0,9).map(v=>v&S).filter(Boolean);if(!chunks.length||chunks.includes(S))continue;let mine=groups[j][9]&S;if(!mine){let value=chunks.reduce((sum,g)=>sum+win(g),0);memo.set(S,value);return value;}risky.push({chunks,upper:pop(S)-pop(mine)});}risky.sort((a,b)=>b.upper-a.upper);let best=0;for(const move of risky){if(move.upper<=best)break;let value=move.chunks.reduce((sum,g)=>sum+win(g),0);if(value>best)best=value;}memo.set(S,best);return best;}
+  const ranked=[];for(let i=0;i<m;i++){let safety=M-pop(groups[i][9]),opening=pop(groups[i][0]),progress=0,secondary=0,winning=0;for(const group of groups[i].slice(0,9)){if(!group)continue;let n=pop(group),best=0;for(let j=0;j<m;j++)if(j!==i)best=Math.max(best,n-pop(groups[j][9]&group));if(best===n)progress+=n;secondary+=best;winning+=win(group);}ranked.push({i:closed[i],safety:100*safety/M,progress:100*progress/M,secondary:100*secondary/M,opening:100*opening/M,win:100*winning/M,winCount:winning,dead:groups[i].slice(0,9).filter(Boolean).length===1,unavoidable:pairCells.has(closed[i])});}
+  // An unavoidable gamble can be resolved early without reducing optimal win odds;
+  // among equal exact-win choices prefer one that creates more certain moves.
+  ranked.sort((a,b)=>b.winCount-a.winCount||Number(b.unavoidable)-Number(a.unavoidable)||b.progress-a.progress||b.opening-a.opening||b.safety-a.safety||a.i-b.i);
+  return {mode:'deep',ranked,pairs,complete:true,tested:ranked.length,visited,solutions:M,ms:Date.now()-start};
+ }
+ try{const exact=deep();if(exact)return exact;}catch(e){/* Preserve exact mine probabilities; fall back to bounded lookahead. */}
+ if(Date.now()>deadline)return {mode:'limited',ranked:[],pairs:[],complete:false,ms:Date.now()-start};
+ const pairs=structuralPairs(),pairCells=marks(pairs),pmax=Math.max(...closed.map(i=>100-base.probabilities[i].percent)),cutoff=pmax*.9,frontier=new Set(closed.filter(i=>near(i).some(j=>/^[0-8]$/.test(board[j]))));
+ // Unconstrained cells with identical frontier-neighbor signatures are exchangeable for
+ // these one/two-step metrics. Evaluate only one representative for each class.
+ const groups=new Map();for(const i of closed){let p=base.probabilities[i];if(100-p.percent<cutoff&&!pairCells.has(i))continue;let key;if(frontier.has(i))key='front:'+i;else{let ns=near(i),f=ns.filter(j=>board[j]==='F').length,u=ns.filter(j=>board[j]==='#'&&!frontier.has(j)).length,ff=ns.filter(j=>frontier.has(j)).sort((a,b)=>a-b).join(',');key='free:'+f+':'+u+':'+ff;}if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);}
+ const candidates=[...groups.values()].sort((a,b)=>Number(pairCells.has(b[0]))-Number(pairCells.has(a[0]))||base.probabilities[a[0]].percent-base.probabilities[b[0]].percent||a[0]-b[0]);
+ let ranked=[],tested=0,complete=true;
+ for(const group of candidates){if(tested>=Math.min(options.maxGroups??36,96)||Date.now()>deadline){complete=false;break;}let i=group[0],n=0n,opening=0n,progress=0n,secondary=0n,obs=0,valid=true,distribution=[];let adjacent=near(i),flags=adjacent.filter(j=>board[j]==='F').length,maxValue=flags+adjacent.filter(j=>board[j]==='#').length;
+  for(let k=flags;k<=maxValue;k++){if(Date.now()>deadline){valid=false;break;}let q;try{q=solveMineProbabilities(copyWith(i,String(k)),totalMines,{maxMs:Math.max(50,Math.min(1500,deadline-Date.now()))});}catch(e){if(!isImpossible(e)){valid=false;break;}continue;}let z=BigInt(q.solutions);obs++;n+=z;distribution.push({value:k,percent:frac(z)});if(k===0)opening+=z;if(q.safe>0)progress+=z;let min=null;for(const p of q.probabilities)if(p){let mine=BigInt(p.ways);if(mine<z&&(min===null||mine<min))min=mine;}secondary+=min===null?z:z-min;}
+  if(!valid||n+BigInt(base.probabilities[i].ways)!==Z){complete=false;continue;}tested++;let common={safety:frac(n),progress:frac(progress),secondary:frac(secondary),opening:frac(opening),win:null,dead:obs===1,distribution};for(const j of group)ranked.push({...common,i:j,unavoidable:pairCells.has(j)});
+ }
+ ranked.sort((a,b)=>Number(b.unavoidable)-Number(a.unavoidable)||b.secondary-a.secondary||b.progress-a.progress||b.opening-a.opening||b.safety-a.safety||a.i-b.i);
+ return {mode:'lookahead',ranked,pairs,complete,tested,eligible:candidates.length,ms:Date.now()-start};
+}
+
+function invalidateDecision(){decisionSerial++;if(decisionWorker){decisionWorker.terminate();decisionWorker=null;}decisionResult=null;analyzing=false;}
+function invalidateProbability(){serial++;if(worker){worker.terminate();worker=null;}invalidateDecision();result=null;showProb=false;solving=false;}
+function render(){const board=$("board");board.replaceChildren();const decisions=new Map((decisionResult?.ranked||[]).map(d=>[d.i,d])),choice=decisionResult?.ranked?.[0],pairs=new Set((decisionResult?.pairs||[]).flat());
+ for(let i=0;i<state.length;i++){let v=state[i].value,el=document.createElement('button'),p=showProb&&v==='#'?result?.probabilities[i]:null;el.className='cell '+(v==='#'?'closed':v==='0'?'zero':v==='F'?'flag':v==='?'?'unknown':'n'+v);el.textContent=v==='#'?'·':v==='0'?'':v==='F'?'F':v;el.title='Hàng '+(Math.floor(i/COLS)+1)+', cột '+(i%COLS+1)+' · '+v+' · '+state[i].confidence;
+ if(p){el.textContent=p.exact===100?"":p.label;el.className+=' prob';if(p.exact===0)el.className+=' p-safe';else if(p.exact===100)el.className+=' p-mine';else{el.className+=' p-risk';let hue=Math.round(145*(1-p.percent/100));el.style.backgroundColor='hsl('+hue+' 30% 28%)';}el.title+=' · Mine: '+p.percent+'%'+(p.exact===null?'':' (chắc chắn)');const d=decisions.get(i);if(d){el.title+=' · Safety '+d.safety.toFixed(2)+'% · Progress '+d.progress.toFixed(2)+'% · Secondary '+d.secondary.toFixed(2)+'% · Opening '+d.opening.toFixed(2)+'%';if(d.win!==null)el.title+=' · Win '+d.win.toFixed(2)+'%';}if(pairs.has(i))el.title+=' · 50/50 không thể tránh';if(choice?.i===i)el.className+=' p-choice';}
+ el.addEventListener('click',()=>{if(showProb)return;invalidateProbability();state[i]={value:$("edit").value,confidence:"manual"};render();const n=state.filter(x=>x.value==="?").length;say(n?'Cần kiểm tra '+n+' ô (?)':'Đã sửa ô. Bấm Tính xác suất.');});board.append(el);}
+ let flag=state.filter(x=>x.value==='F').length,unknown=state.filter(x=>x.value==='?').length;$("flags").textContent=flag;$("covered").textContent=state.filter(x=>x.value==='#').length;$("unknown").textContent=unknown;$("minecount").textContent=99-flag;$("save").disabled=!state.length;$("copy").disabled=!state.length;
+ $("bulkCovered").hidden=!unknown||solving;$("solve").disabled=!state.length||unknown>0||solving;$("solve").textContent=solving?'Đang tính…':result?'Tính lại':'Tính xác suất';$("view").disabled=!result;$("view").textContent=showProb?'Hiện trạng thái':'Hiện xác suất';$("resultHeading").textContent=showProb?'Xác suất mìn (%)':'Kết quả nhận dạng';$("summary").hidden=!result;
+ if(result){$("safeCount").textContent=result.safe;$("sureMineCount").textContent=result.certainMines;$("lowest").textContent=result.lowest===null?'—':(result.lowest===0?'0%':result.lowest.toFixed(2)+'%');}
+ const eligible=!!result&&!result.safe&&result.lowest!==null;$("decisionLine").hidden=!eligible;$("decisionBtn").disabled=analyzing||solving||!eligible;$("decisionBtn").textContent=analyzing?"Đang phân tích…":decisionResult?"Đánh giá lại":"Đánh giá replay";$("decisionPick").hidden=!choice;$("decisionDetail").hidden=!choice;if(choice){$("decisionPick").textContent="H"+(Math.floor(choice.i/COLS)+1)+" C"+(choice.i%COLS+1);const info=choice.win!==null?"Win "+choice.win.toFixed(2)+"%":(choice.unavoidable?"50/50 bắt buộc":"2 nước "+choice.secondary.toFixed(2)+"%");$("decisionDetail").textContent=info+(choice.unavoidable&&choice.win!==null?" · 50/50 bắt buộc":"")+(decisionResult.pairs.length?" · "+decisionResult.pairs.length+" cặp 50/50":"")+(!decisionResult.complete?" · giới hạn phân tích":"");$("decisionLine").title="Đánh giá replay; giả định cờ đúng, cấu hình đồng khả năng. Win là xác suất thắng theo mô hình tối ưu; 2 nước là tiêu chí nhìn trước ngắn hạn.";}
+}
+function beginSolve(){if(!state.length)return;invalidateProbability();const n=state.filter(x=>x.value==="?").length;if(n){render();say('Cần kiểm tra '+n+' ô (?)');return;}let rows=Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(x=>x.value));let token=serial;solving=true;render();say('');
+ function finish(message){if(token!==serial)return;if(worker){worker.terminate();worker=null;}solving=false;if(message.error){result=null;showProb=false;say(message.error);}else{result=message.result;showProb=true;say('');}render();}
+ function fallback(){setTimeout(()=>{if(token!==serial)return;try{finish({result:solveMineProbabilities(rows,99)});}catch(e){finish({error:e.message});}},0);}
+ try{const workerSrc=solveMineProbabilities.toString()+'\nself.onmessage=e=>{try{self.postMessage({result:solveMineProbabilities(e.data,99)})}catch(err){self.postMessage({error:err.message})}}';let u=URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'}));worker=new Worker(u);URL.revokeObjectURL(u);worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(token!==serial)return;worker.terminate();worker=null;fallback();};worker.postMessage(rows);}catch{fallback();}
+}
+function recoverCoveredCells(cells){const zeros=cells.filter(x=>x.value==="0"&&Number.isFinite(x.coreBase)&&x.coreSpread<=24);const black=zeros.length>=4?med(zeros.map(x=>x.coreBase)):null;for(const v of cells){if(v.value!=="?"||!Number.isFinite(v.coreBase)||v.coreSpread>22||v.coreBase<35||v.coreBase>120)continue;if(v.bevel>=7||(black!==null&&v.coreBase>=black+10&&v.coreSpread<=16)){v.value="#";v.confidence="adaptive";}}return cells;}
+function run(preclassified){if(!crop||!raster)return;invalidateProbability();state=Array.isArray(preclassified)?preclassified:readCropCells(raster,crop);render();const n=state.filter(x=>x.value==="?").length;if(n)say(n+' ô chưa xác định - cần xác nhận trước khi tính xác suất.');else beginSolve();}
+function detectAndRecognize(){
+ if(!raster)return;const source=raster;picking=0;first=null;invalidateProbability();state=[];crop=null;draw();render();$("recognize").disabled=true;say('Đang tự dò khung bàn chơi...');
+ setTimeout(()=>{if(source!==raster)return;let found;try{found=autoCrop(source);}catch(e){console.warn("Grid detection failed",e);}if(!found){say('Không tìm thấy khung 30 × 16. Dùng Căn lưới 2 điểm.');return;}crop=found.rect;draw();$("recognize").disabled=false;run(found.cells);},0);
+}
+$("bulkCovered").onclick=()=>{let n=state.filter(x=>x.value==="?").length;if(!n)return;if(!confirm("Chỉ tiếp tục nếu cả "+n+" ô ? trong ảnh đều là ô chưa mở. Đổi tất cả thành ô đóng?"))return;invalidateProbability();for(const x of state)if(x.value==="?"){x.value="#";x.confidence="manual";}render();beginSolve();};
+function beginDecision(){if(!result||result.safe||result.lowest===null)return;invalidateDecision();let token=decisionSerial,rows=Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(x=>x.value)),base=result;analyzing=true;render();say("");
+ function finish(message){if(token!==decisionSerial)return;if(decisionWorker){decisionWorker.terminate();decisionWorker=null;}analyzing=false;if(message.error){say(message.error);}else{decisionResult=message.result;if(decisionResult.ranked.length){showProb=true;say("");}else say("Chưa hoàn tất đánh giá nâng cao trong giới hạn tính toán.");}render();}
+ function fallback(){setTimeout(()=>{if(token!==decisionSerial)return;try{finish({result:analyzeReplayDecisions(rows,99,base)});}catch(e){finish({error:e.message});}},0);}
+ try{const source=solveMineProbabilities.toString()+"\n"+analyzeReplayDecisions.toString()+"\nself.onmessage=e=>{try{self.postMessage({result:analyzeReplayDecisions(e.data.rows,99,e.data.base)})}catch(err){self.postMessage({error:err.message})}}";let u=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));decisionWorker=new Worker(u);URL.revokeObjectURL(u);decisionWorker.onmessage=e=>finish(e.data);decisionWorker.onerror=()=>{if(token!==decisionSerial)return;if(decisionWorker)decisionWorker.terminate();decisionWorker=null;fallback();};decisionWorker.postMessage({rows,base});}catch{fallback();}
+}
+$("decisionBtn").onclick=beginDecision;
+$("solve").onclick=beginSolve;
+$("view").onclick=()=>{if(result){showProb=!showProb;render();}};
+let loadSerial=0;
+function loadFile(file){if(!file)return;const token=++loadSerial;invalidateProbability();imageName=file.name;const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{URL.revokeObjectURL(url);if(token!==loadSerial)return;src.width=preview.width=img.naturalWidth;src.height=preview.height=img.naturalHeight;sc.drawImage(img,0,0);raster=sc.getImageData(0,0,src.width,src.height);for(const id of ['auto','calibrate'])$(id).disabled=false;detectAndRecognize();};img.onerror=()=>{URL.revokeObjectURL(url);if(token===loadSerial)say('Không đọc được ảnh. Hãy thử PNG hoặc WEBP.');};img.src=url;}
+$("imageInput").addEventListener('change',e=>loadFile(e.target.files[0]));$("auto").onclick=detectAndRecognize;$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{picking=1;first=null;say('Bấm góc trên trái của ô đầu tiên - đúng giao điểm của lưới.');};
+preview.addEventListener('click',e=>{if(!picking||!raster)return;let b=preview.getBoundingClientRect(),x=(e.clientX-b.left)*preview.width/b.width,y=(e.clientY-b.top)*preview.height/b.height;if(picking===1){first={x,y};picking=2;say('Bấm góc dưới phải của ô cuối cùng.');}else{let w=x-first.x,h=y-first.y;if(w<30||h<16){picking=1;say('Hai góc không hợp lệ. Chọn lại góc trên trái.');return;}crop={x:first.x,y:first.y,w,h};picking=0;draw();$("recognize").disabled=false;run();}});
+$("save").onclick=()=>{let a=document.createElement('a'),url=URL.createObjectURL(new Blob([formatJSON()],{type:'application/json'}));a.href=url;a.download='expert-replay-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(formatJSON());say('Đã sao chép ma trận JSON.');}catch{say('Trình duyệt không cho sao chép; sử dụng Lưu JSON.');}};
+</script></body></html>
