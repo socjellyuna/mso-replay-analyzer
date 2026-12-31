@@ -19,7 +19,7 @@
 </head>
 <body><main>
 <header><h1>Replay Board Recognizer</h1><div class="difficulty" role="group" aria-label="Chế độ bàn chơi"><button type="button" id="modeBeg" title="Beginner: 9 × 9, 10 mines" aria-pressed="false">Beg</button><button type="button" id="modeInt" title="Intermediate: 16 × 16, 40 mines" aria-pressed="false">Int</button><button type="button" id="modeExp" title="Expert: 30 × 16, 99 mines" aria-pressed="true">Exp</button><button type="button" id="modeCustom" aria-pressed="false">Custom</button></div></header>
-<div id="customSettings" class="customSettings" hidden><label>Width<input type="number" id="customCols" min="1" max="100" step="1" placeholder="Auto" inputmode="numeric"></label><label>Height<input type="number" id="customRows" min="1" max="100" step="1" placeholder="Auto" inputmode="numeric"></label><label>Total mines<input type="number" id="customMines" min="0" max="10000" step="1" inputmode="numeric" placeholder="Nhập số mìn"></label><span id="detectedSize" class="detectedSize" aria-live="polite"></span></div>
+<div id="customSettings" class="customSettings" hidden><label>Width<input type="number" id="customCols" min="1" max="100" step="1" required placeholder="1-100" inputmode="numeric"></label><label>Height<input type="number" id="customRows" min="1" max="100" step="1" required placeholder="1-100" inputmode="numeric"></label><label>Total mines<input type="number" id="customMines" min="0" max="10000" step="1" required inputmode="numeric" placeholder="Nhập số mìn"></label><span id="detectedSize" class="detectedSize" aria-live="polite"></span></div>
 <div class="layout">
 <section class="panel"><h2>Ảnh đầu vào</h2><div class="bar"><label class="file" for="imageInput">Chọn ảnh replay</label><input id="imageInput" type="file" accept="image/*"><button id="pasteImage" type="button">Dán ảnh</button><button id="auto" disabled>Tự dò lưới</button><button id="calibrate" disabled>Căn lưới 2 điểm</button><button class="primary" id="recognize" disabled>Nhận dạng</button></div>
 <div id="pasteTarget" class="pasteTarget" contenteditable="true" role="textbox" aria-label="Dán ảnh từ clipboard" data-placeholder="Chạm và giữ ở đây → Dán" inputmode="none" spellcheck="false" hidden></div><div class="canvasBox"><canvas id="preview" width="800" height="100"></canvas></div><div id="status" class="status" role="status" hidden></div></section>
@@ -34,7 +34,7 @@ let mode="exp",ROWS=16,COLS=30,TOTAL_MINES=99,customTile=23;
 const $=id=>document.getElementById(id);
 const preview=$("preview"), ctx=preview.getContext("2d"), src=document.createElement("canvas"), sc=src.getContext("2d",{willReadFrequently:true});
 let raster=null, crop=null, state=[], picking=0, first=null, imageName="";
-let result=null,showProb=false,solving=false,worker=null,serial=0;
+let result=null,showProb=false,solving=false,worker=null,gridWorker=null,serial=0;
 let decisionResult=null,decisionWorker=null,decisionSerial=0,analyzing=false;
 // Exact model counting for static Minesweeper replay positions.
 function solveMineProbabilities(rows,totalMines=99,options={}){
@@ -384,9 +384,16 @@ function autoCrop(data){
  return cost(general.checks)<=cost(wide.checks)?general:wide;
 }
 
-// Locate a square-cell lattice without knowing its row/column counts in advance.
-// Rank geometry first, then verify actual cells; never infer the mine total.
-function customGridGeometry(data,requestedCols=null,requestedRows=null){
+// Find the position and cell pitch of a lattice with the user-supplied dimensions.
+// Never infer board dimensions or mine count from a screenshot.
+function validCustomDimensions(cols,rows){return Number.isInteger(cols)&&cols>=1&&cols<=100&&Number.isInteger(rows)&&rows>=1&&rows<=100;}
+function customCropPlausible(data,rect,cols,rows){
+ const x=rect.w/cols,y=rect.h/rows,area=rect.w*rect.h/(data.width*data.height);
+ // Reject tiny false lattices (for example, the timer or text), especially in board-only screenshots.
+ return rect.x>=-.5&&rect.y>=-.5&&rect.x+rect.w<=data.width+.6&&rect.y+rect.h<=data.height+.6&&x>=5&&y>=5&&Math.abs(x-y)/Math.max(x,y)<.12&&(cols*rows<64||area>=.04);
+}
+function customGridGeometry(data,requestedCols,requestedRows){
+ if(!validCustomDimensions(requestedCols,requestedRows))return [];
  const maxSide=2200,scale=Math.max(1,Math.max(data.width,data.height)/maxSide),W=Math.round(data.width/scale),H=Math.round(data.height/scale),sx=data.width/W,sy=data.height/H;
  if(W<12||H<12)return [];
  const lum=new Float32Array(W*H);
@@ -419,7 +426,7 @@ function customGridGeometry(data,requestedCols=null,requestedRows=null){
  for(let f=1/maxP;f<=1/minP;f+=step){const p=1/f,x=fx(p),y=fy(p),v={p,x,y,score:Math.max(x,y)*.35+Math.min(x,y)*.65};allP.push(v);if(prev&&before&&prev.score>=before.score&&prev.score>=v.score)peaks.push(prev);before=prev;prev=v;}
  if(prev)peaks.push(prev);
  peaks.sort((a,b)=>b.score-a.score);
- // Known dimensions are only a hint in manual-size mode; unknown dimensions use the shared pitch.
+ // The shared pitch is fitted against the required row and column counts.
  const seed=peaks.slice(0,20);for(const key of ['x','y']){const local=allP.filter((q,i)=>i&&i<allP.length-1&&q[key]>=allP[i-1][key]&&q[key]>=allP[i+1][key]).sort((a,b)=>b[key]-a[key]);for(const q of local.slice(0,8))if(!seed.some(z=>Math.abs(1/z.p-1/q.p)<step*1.5))seed.push(q);}
  const guesses=seed.map(q=>{let best=q;for(let i=-5;i<=5;i++){const p=1/(1/q.p+i*step/6);if(p<minP||p>maxP)continue;const x=fx(p),y=fy(p),score=Math.max(x,y)*.35+Math.min(x,y)*.65;if(score>best.score)best={p,x,y,score};}return best;});
  function sample(pr,x){if(x<0||x>=pr.length-1)return 0;const a=Math.floor(x),t=x-a;return pr[a]*(1-t)+pr[a+1]*t;}
@@ -471,7 +478,7 @@ function customGridGeometry(data,requestedCols=null,requestedRows=null){
  let candidates=[];
  for(const guess of guesses){
   const xr=axisRuns(px,guess.p,requestedCols),yr=axisRuns(py,guess.p,requestedRows);if(!xr.length||!yr.length)continue;
-  for(const a of xr)for(const b of yr){const width=a.p*a.count,height=b.p*b.count,rect={x:a.start*sx,y:b.start*sy,w:width*sx,h:height*sy};if(rect.x+rect.w>data.width+.6||rect.y+rect.h>data.height+.6)continue;
+  for(const a of xr)for(const b of yr){const width=a.p*a.count,height=b.p*b.count,rect={x:a.start*sx,y:b.start*sy,w:width*sx,h:height*sy};if(!customCropPlausible(data,rect,requestedCols,requestedRows))continue;
    // A real grid has coherent neutral/colored cell interiors. Prefer a complete lattice,
    // with an extra penalty for a candidate that covers only a small subset of the image.
    let good=0,all=0;const dr=Math.max(1,Math.floor(b.count/12)),dc=Math.max(1,Math.floor(a.count/12));
@@ -486,7 +493,8 @@ function customGridGeometry(data,requestedCols=null,requestedRows=null){
  return unique;
 }
 
-function autoCropCustom(data,requestedCols=null,requestedRows=null){
+function autoCropCustom(data,requestedCols,requestedRows){
+ if(!validCustomDimensions(requestedCols,requestedRows))return null;
  const candidates=customGridGeometry(data,requestedCols,requestedRows),prior=[COLS,ROWS];let best=null;
  try{
   // For each strong lattice, test the small phase offsets caused by thick bevels.
@@ -495,7 +503,7 @@ function autoCropCustom(data,requestedCols=null,requestedRows=null){
   for(const g of candidates.slice(0,7)){
    const w=g.rect.w/g.cols,h=g.rect.h/g.rows;
    for(const [dx,dy] of [[0,.12],[0,-.12],[.12,0],[-.12,0],[.12,.12],[-.12,.12],[.12,-.12],[-.12,-.12]]){
-    const rect={...g.rect,x:g.rect.x+dx*w,y:g.rect.y+dy*h};if(rect.x<0||rect.y<0||rect.x+rect.w>data.width+.5||rect.y+rect.h>data.height+.5)continue;
+    const rect={...g.rect,x:g.rect.x+dx*w,y:g.rect.y+dy*h};if(!customCropPlausible(data,rect,g.cols,g.rows))continue;
     variants.push({...g,rect,score:g.score-.4});
    }
   }
@@ -518,15 +526,27 @@ function autoCropCustom(data,requestedCols=null,requestedRows=null){
    if(q.unknown===0&&q.violations===0&&q.countMismatch===0&&g===ranked[0])break;
   }
   // Reuse the tuned fixed-size alignment when a smaller board still contains ambiguous cells.
-  // This only refines a size inferred above; it cannot silently substitute a preset size.
   if(best&&(best.checks.unknown||best.checks.violations)&&best.cols<=40&&best.rows<=40){
    COLS=best.cols;ROWS=best.rows;const refined=autoCrop(data);
-   if(refined){const cost=q=>q.unknown+5*q.violations+3*q.countMismatch;if(cost(refined.checks)<cost(best.checks))best={...best,rect:refined.rect,cells:refined.cells,checks:refined.checks};}
+   if(refined&&customCropPlausible(data,refined.rect,requestedCols,requestedRows)){const cost=q=>q.unknown+5*q.violations+3*q.countMismatch;if(cost(refined.checks)<cost(best.checks))best={...best,rect:refined.rect,cells:refined.cells,checks:refined.checks};}
   }
   return best;
  }finally{[COLS,ROWS]=prior;}
 }
 
+function detectGridForMode(data){
+ if(mode!=="custom")return autoCrop(data);
+ if(!validCustomDimensions(COLS,ROWS)||!Number.isInteger(TOTAL_MINES)||TOTAL_MINES<0||TOTAL_MINES>COLS*ROWS)return null;
+ let found=autoCropCustom(data,COLS,ROWS);
+ if(!found&&COLS<=40&&ROWS<=40){found=autoCrop(data);if(found){found.cols=COLS;found.rows=ROWS;}}
+ if(!found||found.cols!==COLS||found.rows!==ROWS||!customCropPlausible(data,found.rect,COLS,ROWS))return null;
+ return found;
+}
+// Keep image analysis off the main UI thread; cancellation is shared with the solver.
+function gridWorkerSource(){
+ const functions=[pixel,hsv,avg,med,recognizeNeutralDigit,isBlueHighlight,highlightedBase,lightGlyphShape,classify,fitAxis,locateExpertGridCandidates,detectBoardTheme,classifyLight,readCropCells,cropChecks,lightFrameBounds,refineLightFrame,evaluateGridCandidates,autoCrop,validCustomDimensions,customCropPlausible,customGridGeometry,autoCropCustom,recoverCoveredCells,detectGridForMode];
+ return "let mode,ROWS,COLS,TOTAL_MINES;\n"+functions.map(f=>f.toString()).join("\n")+"\nself.onmessage=e=>{try{({mode,ROWS,COLS,TOTAL_MINES}=e.data);self.postMessage({found:detectGridForMode(e.data.data)})}catch(err){self.postMessage({error:String(err.message||err)})}}";
+}
 function draw(){if(!raster)return;ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(src,0,0,preview.width,preview.height);if(!crop)return;ctx.save();ctx.scale(preview.width/raster.width,preview.height/raster.height);ctx.strokeStyle='rgba(102,237,210,.86)';ctx.lineWidth=Math.max(1,raster.width/1000);const skip=mode==="custom"?Math.max(1,Math.ceil(Math.max(ROWS,COLS)/40)):1;for(let r=0;r<=ROWS;r+=skip){let y=crop.y+r*crop.h/ROWS;ctx.beginPath();ctx.moveTo(crop.x,y);ctx.lineTo(crop.x+crop.w,y);ctx.stroke();}for(let c=0;c<=COLS;c+=skip){let x=crop.x+c*crop.w/COLS;ctx.beginPath();ctx.moveTo(x,crop.y);ctx.lineTo(x,crop.y+crop.h);ctx.stroke();}ctx.strokeStyle='#e9ed87';ctx.lineWidth=Math.max(3,raster.width/700);ctx.strokeRect(crop.x,crop.y,crop.w,crop.h);ctx.restore();}
 function formatJSON(){return JSON.stringify({image:imageName,width:COLS,height:ROWS,total_mines:TOTAL_MINES,flag_count:state.filter(x=>x.value==='F').length,unknown_count:state.filter(x=>x.value==='?').length,rows:Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(c=>c.value))},null,2);}
 // Retrospective analysis of a static, authorized replay position. Uses exact
@@ -599,23 +619,29 @@ function analyzeReplayDecisions(rows,totalMines,base,options={}){
 function customSettings(){
  function value(id,min,max){const e=$(id),v=e.value.trim();if(e.validity?.badInput)return NaN;if(v==='')return null;const n=Number(v);return Number.isInteger(n)&&n>=min&&n<=max?n:NaN;}
  const cols=value('customCols',1,100),rows=value('customRows',1,100),mines=value('customMines',0,10000);
- return {cols,rows,mines,valid:![cols,rows,mines].some(Number.isNaN)};
+ const valid=![cols,rows,mines].some(Number.isNaN),ready=valid&&validCustomDimensions(cols,rows)&&Number.isInteger(mines)&&mines<=cols*rows;
+ return {cols,rows,mines,valid,ready};
 }
 function validMineTotal(){return Number.isInteger(TOTAL_MINES)&&TOTAL_MINES>=0&&TOTAL_MINES<=ROWS*COLS;}
 function updateBoardLayout(){
  const board=$("board"),custom=mode==='custom';board.style.setProperty('--cols',Math.max(1,COLS));board.style.setProperty('--rows',Math.max(1,ROWS));board.style.setProperty('--board-min',Math.max(1,COLS)*19+'px');board.classList.toggle('compact',!custom&&mode!=='exp');board.classList.toggle('customBoard',custom);$("boardWrap").classList.toggle('customWrap',custom);board.style.setProperty('--tile',customTile+'px');$("zoomLabel").textContent=Math.round(customTile/23*100)+'%';$("customZoom").hidden=!custom||!state.length;
- $("customSettings").hidden=!custom;$("detectedSize").textContent=custom&&COLS&&ROWS&&crop?COLS+' × '+ROWS+' · '+COLS*ROWS+' ô':'';
- if(custom){$("customCols").placeholder=crop&&COLS?'Auto: '+COLS:'Auto';$("customRows").placeholder=crop&&ROWS?'Auto: '+ROWS:'Auto';}
+ $("customSettings").hidden=!custom;if(!custom){$("auto").disabled=!raster;$("calibrate").disabled=!raster;}$("detectedSize").textContent=custom&&COLS&&ROWS&&crop?COLS+' × '+ROWS+' · '+COLS*ROWS+' ô':'';
+ if(custom){const cfg=customSettings();$("auto").disabled=!raster||!cfg.ready;$("calibrate").disabled=!raster||!cfg.ready;$("recognize").disabled=!crop||!cfg.ready;$("detectedSize").textContent=validCustomDimensions(cfg.cols,cfg.rows)?cfg.cols+" x "+cfg.rows+" · "+cfg.cols*cfg.rows+" ô":"";}
 }
 function setTileSize(n){customTile=Math.max(14,Math.min(42,n));updateBoardLayout();}
+function customConfigMessage(cfg){
+ if(!cfg.valid)return 'Width/Height phải từ 1–100; Total mines phải là số nguyên từ 0–10000.';
+ if(cfg.cols===null||cfg.rows===null||cfg.mines===null)return 'Nhập Width, Height và Total mines trước khi quét.';
+ return 'Total mines không được lớn hơn số ô của bàn.';
+}
 function customInputChanged(dimension){
- if(mode!=='custom')return;const config=customSettings();TOTAL_MINES=config.mines;
- if(!config.valid){invalidateProbability();if(dimension){state=[];crop=null;draw();$("recognize").disabled=true;}render();say('Kích thước phải từ 1–100; tổng mìn phải là số nguyên từ 0–10000.');return;}
- if(dimension||(!crop&&raster)){if(raster)detectAndRecognize();else{COLS=config.cols||0;ROWS=config.rows||0;invalidateProbability();render();say('');}return;}
- invalidateProbability();render();if(state.length){if(!validMineTotal())say(TOTAL_MINES===null?'Nhập tổng số mìn ban đầu.':'Tổng mìn không hợp lệ với kích thước bàn.');else if(state.some(x=>x.value==='?'))say('Cần kiểm tra các ô (?) trước khi tính xác suất.');else beginSolve();}
+ if(mode!=='custom')return;const cfg=customSettings();TOTAL_MINES=cfg.mines;
+ if(!cfg.ready){invalidateProbability();if(dimension||!crop){state=[];crop=null;COLS=cfg.cols||0;ROWS=cfg.rows||0;draw();}render();say(customConfigMessage(cfg));return;}
+ if(dimension||(!crop&&raster)){if(raster)detectAndRecognize();else{COLS=cfg.cols;ROWS=cfg.rows;invalidateProbability();render();say('');}return;}
+ invalidateProbability();render();if(state.length){if(state.some(x=>x.value==='?'))say('Cần kiểm tra các ô (?) trước khi tính xác suất.');else beginSolve();}else say('');
 }
 function invalidateDecision(){decisionSerial++;if(decisionWorker){decisionWorker.terminate();decisionWorker=null;}decisionResult=null;analyzing=false;}
-function invalidateProbability(){serial++;if(worker){worker.terminate();worker=null;}invalidateDecision();result=null;showProb=false;solving=false;}
+function invalidateProbability(){serial++;if(gridWorker){gridWorker.terminate();gridWorker=null;}if(worker){worker.terminate();worker=null;}invalidateDecision();result=null;showProb=false;solving=false;}
 function render(){updateBoardLayout();const board=$("board");board.replaceChildren();const fragment=document.createDocumentFragment();const decisions=new Map((decisionResult?.ranked||[]).map(d=>[d.i,d])),choice=decisionResult?.ranked?.[0],pairs=new Set((decisionResult?.pairs||[]).flat());
  for(let i=0;i<state.length;i++){let v=state[i].value,el=document.createElement('button'),p=showProb&&v==='#'?result?.probabilities[i]:null;el.className='cell '+(v==='#'?'closed':v==='0'?'zero':v==='F'?'flag':v==='?'?'unknown':'n'+v);el.textContent=v==='#'?'·':v==='0'?'':v==='F'?'F':v;el.title='Hàng '+(Math.floor(i/COLS)+1)+', cột '+(i%COLS+1)+' · '+v+' · '+state[i].confidence;
  if(p){el.textContent=p.exact===100?"":p.label;el.className+=' prob';if(p.exact===0)el.className+=' p-safe';else if(p.exact===100)el.className+=' p-mine';else{el.className+=' p-risk';let hue=Math.round(145*(1-p.percent/100));el.style.backgroundColor='hsl('+hue+' 30% 28%)';}el.title+=' · Mine: '+p.percent+'%'+(p.exact===null?'':' (chắc chắn)');const d=decisions.get(i);if(d){el.title+=' · Safety '+d.safety.toFixed(2)+'% · Progress '+d.progress.toFixed(2)+'% · Secondary '+d.secondary.toFixed(2)+'% · Opening '+d.opening.toFixed(2)+'%';if(d.win!==null)el.title+=' · Win '+d.win.toFixed(2)+'%';}if(pairs.has(i))el.title+=' · 50/50 không thể tránh';if(choice?.i===i)el.className+=' p-choice';}
@@ -631,10 +657,19 @@ function beginSolve(){if(!state.length)return;invalidateProbability();if(!validM
  try{const workerSrc=solveMineProbabilities.toString()+'\nself.onmessage=e=>{try{self.postMessage({result:solveMineProbabilities(e.data.rows,e.data.totalMines)})}catch(err){self.postMessage({error:err.message})}}';let u=URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'}));worker=new Worker(u);URL.revokeObjectURL(u);worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(token!==serial)return;worker.terminate();worker=null;fallback();};worker.postMessage({rows,totalMines:mines});}catch{fallback();}
 }
 function recoverCoveredCells(cells){const zeros=cells.filter(x=>x.value==="0"&&Number.isFinite(x.coreBase)&&x.coreSpread<=24);const black=zeros.length>=4?med(zeros.map(x=>x.coreBase)):null;for(const v of cells){if(v.value!=="?"||!Number.isFinite(v.coreBase)||v.coreSpread>22||v.coreBase<35||v.coreBase>120)continue;if(v.bevel>=7||(black!==null&&v.coreBase>=black+10&&v.coreSpread<=16)){v.value="#";v.confidence="adaptive";}}return cells;}
-function run(preclassified){if(!crop||!raster)return;invalidateProbability();state=Array.isArray(preclassified)?preclassified:readCropCells(raster,crop);render();const n=state.filter(x=>x.value==="?").length;if(n)say(n+' ô chưa xác định - cần xác nhận trước khi tính xác suất.');else beginSolve();}
+function run(preclassified){if(!crop||!raster)return;if(mode==='custom'&&!customSettings().ready){say(customConfigMessage(customSettings()));return;}invalidateProbability();state=Array.isArray(preclassified)?preclassified:readCropCells(raster,crop);render();const n=state.filter(x=>x.value==="?").length;if(n)say(n+' ô chưa xác định - cần xác nhận trước khi tính xác suất.');else beginSolve();}
 function detectAndRecognize(){
- if(!raster)return;const source=raster;picking=0;first=null;invalidateProbability();const token=serial;state=[];crop=null;if(mode==="custom"){const cfg=customSettings();COLS=cfg.cols||0;ROWS=cfg.rows||0;TOTAL_MINES=cfg.mines;if(!cfg.valid){draw();render();$("recognize").disabled=true;say("Kích thước phải từ 1–100; tổng mìn phải là số nguyên từ 0–10000.");return;}}draw();render();$("recognize").disabled=true;say('Đang tự dò khung bàn chơi...');
- setTimeout(()=>{if(source!==raster||token!==serial)return;let found;try{if(mode==="custom"){const cfg=customSettings();found=autoCropCustom(source,cfg.cols,cfg.rows);if(!found&&cfg.cols&&cfg.rows&&cfg.cols<=40&&cfg.rows<=40){found=autoCrop(source);if(found){found.cols=COLS;found.rows=ROWS;}}}else found=autoCrop(source);}catch(e){console.warn("Grid detection failed",e);}if(!found){say(mode==="custom"?"Không tìm thấy lưới. Nhập Width, Height rồi dùng Căn lưới 2 điểm.":'Không tìm thấy khung '+COLS+' × '+ROWS+'. Kiểm tra chế độ hoặc dùng Căn lưới 2 điểm.');return;}if(mode==="custom"){COLS=found.cols;ROWS=found.rows;}crop=found.rect;draw();$("recognize").disabled=false;run(found.cells);},0);
+ if(!raster)return;const source=raster;picking=0;first=null;invalidateProbability();const token=serial;state=[];crop=null;
+ if(mode==='custom'){const cfg=customSettings();COLS=cfg.cols||0;ROWS=cfg.rows||0;TOTAL_MINES=cfg.mines;if(!cfg.ready){draw();render();say(customConfigMessage(cfg));return;}}
+ draw();render();$("recognize").disabled=true;say('Đang tự dò khung bàn chơi...');
+ const active=()=>source===raster&&token===serial;
+ function finish(message){if(!active())return;if(gridWorker){gridWorker.terminate();gridWorker=null;}const found=message.found;
+  if(!found){if(message.error)console.warn('Grid detection failed',message.error);say(mode==='custom'?'Không tìm thấy đúng lưới '+COLS+' x '+ROWS+'. Kiểm tra kích thước, dùng ảnh chưa hiện xác suất hoặc Căn lưới 2 điểm.':'Không tìm thấy khung '+COLS+' x '+ROWS+'. Kiểm tra chế độ hoặc dùng Căn lưới 2 điểm.');return;}
+  if(mode==='custom'&&(found.cols!==COLS||found.rows!==ROWS)){say('Khung không khớp Width và Height đã nhập.');return;}
+  crop=found.rect;draw();$("recognize").disabled=false;run(found.cells);
+ }
+ function fallback(){setTimeout(()=>{if(!active())return;try{finish({found:detectGridForMode(source)});}catch(e){finish({error:e.message});}},0);}
+ try{const url=URL.createObjectURL(new Blob([gridWorkerSource()],{type:'text/javascript'}));gridWorker=new Worker(url);URL.revokeObjectURL(url);gridWorker.onmessage=e=>finish(e.data);gridWorker.onerror=()=>{if(!active())return;if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();};gridWorker.postMessage({data:source,mode,ROWS,COLS,TOTAL_MINES});}catch{if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();}
 }
 $("bulkCovered").onclick=()=>{let n=state.filter(x=>x.value==="?").length;if(!n)return;if(!confirm("Chỉ tiếp tục nếu cả "+n+" ô ? trong ảnh đều là ô chưa mở. Đổi tất cả thành ô đóng?"))return;invalidateProbability();for(const x of state)if(x.value==="?"){x.value="#";x.confidence="manual";}render();beginSolve();};
 function beginDecision(){if(!result||result.safe||result.lowest===null)return;invalidateDecision();let token=decisionSerial,rows=Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(x=>x.value)),base=result,mines=TOTAL_MINES;analyzing=true;render();say("");
@@ -646,7 +681,7 @@ function setDifficulty(next){
  if(!MODES[next]||next===mode)return;
  mode=next;const config=mode==="custom"?customSettings():MODES[mode];ROWS=config.rows||0;COLS=config.cols||0;TOTAL_MINES=config.mines;updateBoardLayout();
  for(const [key,id] of [['beg','modeBeg'],['int','modeInt'],['exp','modeExp'],['custom','modeCustom']])$(id).setAttribute('aria-pressed',String(mode===key));
- if(raster)detectAndRecognize();else{invalidateProbability();state=[];crop=null;picking=0;first=null;render();say('');}
+ if(raster)detectAndRecognize();else{invalidateProbability();state=[];crop=null;picking=0;first=null;render();say(mode==='custom'&&!config.ready?customConfigMessage(config):'');}
 }
 for(const [key,id] of [['beg','modeBeg'],['int','modeInt'],['exp','modeExp'],['custom','modeCustom']])$(id).onclick=()=>setDifficulty(key);
 for(const id of ["customCols","customRows","customMines"]){$(id).addEventListener("change",()=>customInputChanged(id!=="customMines"));$(id).addEventListener("keydown",e=>{if(e.key==="Enter")$(id).blur();});}
@@ -689,7 +724,7 @@ $("pasteImage").addEventListener('click',async()=>{
   if(ticket===clipboardSerial){showPasteTarget();say('Clipboard chưa có ảnh. Hãy sao chép ảnh rồi dán lại.');}
  }catch{if(ticket===clipboardSerial)showPasteTarget();}
 });
-$("imageInput").addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';loadFile(file);});$("auto").onclick=detectAndRecognize;$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{if(mode==="custom"){const cfg=customSettings();if(!cfg.valid){say("Kiểm tra kích thước và tổng mìn.");return;}if(!(cfg.cols||crop&&COLS)||!(cfg.rows||crop&&ROWS)){say("Nhập Width và Height trước khi căn lưới 2 điểm.");return;}COLS=cfg.cols||COLS;ROWS=cfg.rows||ROWS;TOTAL_MINES=cfg.mines;}picking=1;first=null;say('Bấm góc trên trái của ô đầu tiên - đúng giao điểm của lưới.');};
+$("imageInput").addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';loadFile(file);});$("auto").onclick=detectAndRecognize;$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{if(!raster)return;if(mode==='custom'){const cfg=customSettings();if(!cfg.ready){say(customConfigMessage(cfg));return;}COLS=cfg.cols;ROWS=cfg.rows;TOTAL_MINES=cfg.mines;}invalidateProbability();picking=1;first=null;say('Bấm góc trên trái của ô đầu tiên - đúng giao điểm của lưới.');};
 preview.addEventListener('click',e=>{if(!picking||!raster)return;let b=preview.getBoundingClientRect(),x=(e.clientX-b.left)*raster.width/b.width,y=(e.clientY-b.top)*raster.height/b.height;if(picking===1){first={x,y};picking=2;say('Bấm góc dưới phải của ô cuối cùng.');}else{let w=x-first.x,h=y-first.y;if(mode==="custom"?(w<COLS*3||h<ROWS*3||Math.abs(w/COLS-h/ROWS)/Math.max(w/COLS,h/ROWS)>.20):(w<COLS||h<ROWS)){picking=1;say('Hai góc không hợp lệ. Chọn lại góc trên trái.');return;}crop={x:first.x,y:first.y,w,h};picking=0;draw();$("recognize").disabled=false;run();}});
 $("save").onclick=()=>{let a=document.createElement('a'),url=URL.createObjectURL(new Blob([formatJSON()],{type:'application/json'}));a.href=url;a.download=MODES[mode].name+'-replay-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(formatJSON());say('Đã sao chép ma trận JSON.');}catch{say('Trình duyệt không cho sao chép; sử dụng Lưu JSON.');}};
 </script></body></html>
