@@ -185,16 +185,20 @@ function locateExpertGridCandidates(data,options={}){
  if(W<180||H<96)return [];
  const lum=new Float32Array(W*H);for(let y=0;y<H;y++){let yy=Math.min(data.height-1,Math.round(y*sy));for(let x=0;x<W;x++){let xx=Math.min(data.width-1,Math.round(x*sx)),i=(yy*data.width+xx)*4;lum[y*W+x]=(data.data[i]+data.data[i+1]+data.data[i+2])/3;}}
  function get(x,y){return lum[Math.max(0,Math.min(H-1,y))*W+Math.max(0,Math.min(W-1,x))];}
- const stride=Math.max(1,Math.round(Math.min(W/COLS,H/ROWS)/24)),maxP=Math.min(W/COLS,H/ROWS),minP=Math.max(6,options.minPitch||7),budget=options.maxMs??2600,begin=Date.now();
+ const stride=Math.max(1,Math.round(Math.min(W/COLS,H/ROWS)/24)),maxP=Math.min(W/COLS,H/ROWS),minP=Math.max(6,options.minPitch||7,options.wide?maxP*.76:0),budget=options.maxMs??2600,begin=Date.now();
  // Strong dark boundary responses plus a little edge contrast; average over cross-axis samples.
  function project(axis,from,to,samples=36){const len=axis==='x'?W:H,raw=new Float32Array(len),d=2;let sample=[];for(let k=0;k<samples;k++)sample.push(Math.max(0,Math.min((axis==='x'?H:W)-1,Math.round(from+(to-from)*(k+.5)/samples))));for(let i=d;i<len-d;i++){let sum=0;for(const q of sample){let a,b,v;if(axis==='x'){let o=q*W;a=lum[o+i-d];b=lum[o+i+d];v=lum[o+i];}else{a=lum[(i-d)*W+q];b=lum[(i+d)*W+q];v=lum[i*W+q];}sum+=Math.max(0,(a+b)*.5-v)+.10*Math.abs(a-b);}raw[i]=sum/samples;}const peak=new Float32Array(len);for(let i=2;i<len-2;i++)peak[i]=Math.max(raw[i-1],raw[i],raw[i+1]);return {raw,peak,len};}
  function comb(proj,start,p,n){let boundary=0,gap=0,support=0,peak=proj.peak,raw=proj.raw,min=Infinity;for(let k=1;k<n;k++){let j=Math.round(start+k*p),v=.65*peak[j]+.35*raw[j];boundary+=v;if(v>=3.0)support++;min=Math.min(min,v);gap+=raw[Math.round(start+(k-.5)*p)];}boundary/=n-1;gap/=n-1;let ratio=support/(n-1),outside=(peak[Math.round(start-p)]||0)+(peak[Math.round(start+(n+1)*p)]||0),score=(boundary-.64*gap)*(.6+.4*ratio)+.13*min-.22*outside;return {score,boundary,gap,support:ratio};}
  function scan(proj,n,min,max,startMin=0,startMax=Infinity,stepP=.25,stepX=2){let out=[];for(let p=min;p<=max+1e-8;p+=stepP){let best=null,end=Math.min(proj.len-n*p-1,startMax);if(end<startMin)continue;for(let x=Math.max(1,startMin);x<=end;x+=stepX){let q=comb(proj,x,p,n);if(q.support<.49||q.score<1.7)continue;if(!best||q.score>best.score)best={start:x,p,...q};}if(best)out.push(best);}out.sort((a,b)=>b.score-a.score);return out;}
  function refine(proj,start,p,n){let best={start,p,...comb(proj,start,p,n)};for(let x=Math.max(1,start-4);x<=start+4;x+=.25)for(let k=-.45;k<=.4501;k+=.05){let t=p+k;if(t<minP-.5||x+t*n>=proj.len-1)continue;let q=comb(proj,x,t,n);if(q.score>best.score)best={start:x,p:t,...q};}return best;}
  // Search a collection of horizontal bands: a board may occupy only part of the screenshot.
- let raw=[];const bands=Math.min(20,Math.max(8,Math.ceil(H/65)));for(let k=0;k<bands;k++){if(Date.now()-begin>budget*.60&&raw.length)break;let y=H*(k+.5)/bands,h=Math.max(6,Math.min(28,H*.02)),pr=project('x',Math.max(2,y-h),Math.min(H-3,y+h),15);let max=0;for(let i=0;i<pr.peak.length;i++)max=Math.max(max,pr.peak[i]);if(max<3)continue;let list=scan(pr,COLS,minP,maxP,0,Infinity,.25,stride+1),kept=[];for(const q of list){if(kept.some(v=>Math.abs(v.start-q.start)<4&&Math.abs(v.p-q.p)<.45))continue;kept.push(q);if(kept.length>=5)break;}raw.push(...kept.map(v=>({...v,y})));}
+ let raw=[];const bands=Math.min(20,Math.max(8,Math.ceil(H/65)));
+ // On phones the header can consume the timing budget before the real board.
+ // Visit bands inside the board first, searching the large-grid case separately.
+ const bandOrder=Array.from({length:bands},(_,k)=>k);if(options.wide)bandOrder.sort((a,b)=>Math.abs((a+.5)/bands-.61)-Math.abs((b+.5)/bands-.61));
+ for(const [bi,k] of bandOrder.entries()){if(!options.wide&&Date.now()-begin>budget*.60&&raw.length)break;let y=H*(k+.5)/bands,h=Math.max(6,Math.min(28,H*.02)),pr=project('x',Math.max(2,y-h),Math.min(H-3,y+h),15);let max=0;for(let i=0;i<pr.peak.length;i++)max=Math.max(max,pr.peak[i]);if(max<3)continue;let list=scan(pr,COLS,minP,maxP,0,Infinity,.25,stride+1),kept=[];for(const q of list){if(kept.some(v=>Math.abs(v.start-q.start)<4&&Math.abs(v.p-q.p)<.45))continue;kept.push(q);if(kept.length>=5)break;}raw.push(...kept.map(v=>({...v,y})));}
  raw.sort((a,b)=>b.score-a.score);let selected=[];for(const q of raw){if(selected.some(v=>Math.abs(v.start-q.start)<5&&Math.abs(v.p-q.p)<.5&&Math.abs(v.y-q.y)<H*.13))continue;selected.push(q);if(selected.length>=28)break;}
- let results=[];for(const x of selected){if(Date.now()-begin>budget&&results.length>=4)break;let low=Math.max(minP-.3,x.p-1.2),high=Math.min(maxP+.1,x.p+1.2),pr=project('y',x.start+x.p*.3,x.start+x.p*(COLS-.3),84);let span=x.p*ROWS,ys=scan(pr,ROWS,low,high,Math.max(1,x.y-span-8),Math.min(H-ROWS*low-1,x.y+8),.15,1);if(!ys.length)continue;
+ let results=[];for(const x of selected){if(!options.wide&&Date.now()-begin>budget&&results.length>=4)break;let low=Math.max(minP-.3,x.p-1.2),high=Math.min(maxP+.1,x.p+1.2),pr=project('y',x.start+x.p*.3,x.start+x.p*(COLS-.3),84);let span=x.p*ROWS,ys=scan(pr,ROWS,low,high,Math.max(1,x.y-span-8),Math.min(H-ROWS*low-1,x.y+8),.15,1);if(!ys.length)continue;
   for(const y0 of ys.slice(0,2)){let y=refine(pr,y0.start,y0.p,ROWS);if(Math.abs(y.p-x.p)/Math.max(y.p,x.p)>.055)continue;let px=project('x',y.start+y.p*.25,y.start+y.p*(ROWS-.25),84),xx=refine(px,x.start,x.p,COLS);if(Math.abs(xx.p-y.p)/Math.max(xx.p,y.p)>.035)continue;let py=project('y',xx.start+xx.p*.25,xx.start+xx.p*(COLS-.25),84);y=refine(py,y.start,y.p,ROWS);
    let dark=0,light=0,total=0;for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){for(const [u,v] of [[.25,.25],[.75,.72]]){let z=get(Math.round(xx.start+(c+u)*xx.p),Math.round(y.start+(r+v)*y.p));if(z>=20&&z<=145)dark++;if(z>=150&&z<=235)light++;total++;}}let d=Math.max(dark,light)/total;if(d<.48)continue;
    let score=(xx.score+y.score)*(.55+.45*d),quality=Math.min(xx.score,y.score),cand={x:xx.start*sx,y:y.start*sy,w:xx.p*COLS*sx,h:y.p*ROWS*sy,score,quality,dark:d,theme:light>dark?"light":"dark",support:Math.min(xx.support,y.support)};if(quality>=1.7)results.push(cand);
@@ -326,8 +330,8 @@ function refineLightFrame(data,candidates){
  return best;
 }
 
-function autoCrop(data){
- const candidates=locateExpertGridCandidates(data).filter(g=>g.quality>=4&&g.dark>=(g.theme==="light"?.48:.70)&&g.support>=.7);
+function evaluateGridCandidates(data,rawCandidates){
+ const candidates=rawCandidates.filter(g=>g.quality>=4&&g.dark>=(g.theme==="light"?.48:.70)&&g.support>=.7);
  let best=null;
  for(const g of candidates.slice(0,8)){
   if(best&&best.rank>=g.score+.25)break;
@@ -351,6 +355,23 @@ function autoCrop(data){
  }
  return best;
 }
+
+function autoCrop(data){
+ // Cropped screenshots are usually wide with a compact header, unlike
+ // full-screen captures. Run the fast pass only for that composition.
+ const ratio=data.width/data.height,likelyCrop=ratio>=1.38&&ratio<=1.85;
+ const exact=q=>q&&q.checks.unknown===0&&q.checks.violations===0&&q.checks.countMismatch===0;
+ let wide=likelyCrop?evaluateGridCandidates(data,locateExpertGridCandidates(data,{wide:true})):null;
+ if(exact(wide))return wide;
+ const general=evaluateGridCandidates(data,locateExpertGridCandidates(data));
+ if(exact(general))return general;
+ if(!likelyCrop&&!general)wide=evaluateGridCandidates(data,locateExpertGridCandidates(data,{wide:true}));
+ if(!general)return wide;
+ if(!wide)return general;
+ const cost=q=>q.violations*5+q.unknown+q.countMismatch*3;
+ return cost(general.checks)<=cost(wide.checks)?general:wide;
+}
+
 function draw(){if(!raster)return;ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(src,0,0);if(!crop)return;ctx.save();ctx.strokeStyle='rgba(102,237,210,.86)';ctx.lineWidth=Math.max(1,preview.width/1000);for(let r=0;r<=ROWS;r++){let y=crop.y+r*crop.h/ROWS;ctx.beginPath();ctx.moveTo(crop.x,y);ctx.lineTo(crop.x+crop.w,y);ctx.stroke();}for(let c=0;c<=COLS;c++){let x=crop.x+c*crop.w/COLS;ctx.beginPath();ctx.moveTo(x,crop.y);ctx.lineTo(x,crop.y+crop.h);ctx.stroke();}ctx.strokeStyle='#e9ed87';ctx.lineWidth=3;ctx.strokeRect(crop.x,crop.y,crop.w,crop.h);ctx.restore();}
 function formatJSON(){return JSON.stringify({image:imageName,width:COLS,height:ROWS,total_mines:99,flag_count:state.filter(x=>x.value==='F').length,unknown_count:state.filter(x=>x.value==='?').length,rows:Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(c=>c.value))},null,2);}
 // Retrospective analysis of a static, authorized replay position. Uses exact
