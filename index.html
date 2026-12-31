@@ -35,6 +35,7 @@ const $=id=>document.getElementById(id);
 const preview=$("preview"), ctx=preview.getContext("2d"), src=document.createElement("canvas"), sc=src.getContext("2d",{willReadFrequently:true});
 let raster=null, crop=null, state=[], picking=0, first=null, imageName="";
 let result=null,showProb=false,solving=false,worker=null,gridWorker=null,serial=0;
+let gridCache=null,scanInfo=null,renderedState=null,renderedResult=null,renderedDecision=null,renderedShape="";
 let decisionResult=null,decisionWorker=null,decisionSerial=0,analyzing=false;
 // Exact model counting for static Minesweeper replay positions.
 function solveMineProbabilities(rows,totalMines=99,options={}){
@@ -542,10 +543,65 @@ function detectGridForMode(data){
  if(!found||found.cols!==COLS||found.rows!==ROWS||!customCropPlausible(data,found.rect,COLS,ROWS))return null;
  return found;
 }
+// Smart Update: retain only compact fingerprints and independently recognized cells, not the previous bitmap.
+function scanPixels(data){
+ if(!data?.data||data.data.byteLength!==data.width*data.height*4||data.data.byteOffset%4)return null;
+ return new Uint32Array(data.data.buffer,data.data.byteOffset,data.width*data.height);
+}
+function hashScanRegion(pixels,width,height,x0,y0,x1,y1){
+ x0=Math.max(0,Math.floor(x0));y0=Math.max(0,Math.floor(y0));x1=Math.min(width,Math.ceil(x1));y1=Math.min(height,Math.ceil(y1));
+ if(x1<=x0||y1<=y0)return null;
+ let a=2166136261,b=0x9e3779b9;
+ for(let y=y0;y<y1;y++)for(let i=y*width+x0,end=y*width+x1;i<end;i++){const v=pixels[i];a=Math.imul(a^v,16777619);b=Math.imul(b^v,0x85ebca6b);b^=b>>>13;}
+ return [a>>>0,b>>>0];
+}
+function scanFrameFingerprint(data,rect,pixels){
+ // Four outer frame strips verify that the old grid has not moved. If the screenshot is too tightly cropped, do a full scan instead.
+ const {x,y,w,h}=rect,px=w/COLS,py=h/ROWS,X=x+w,Y=y+h,W=data.width,H=data.height;
+ if(px<5||py<5||x<px*.3||y<py*.3||W-X<px*.3||H-Y<py*.3)return null;
+ const boxes=[[x-px*.65,y,x-px*.25,Y],[X+px*.25,y,X+px*.65,Y],[x,y-py*.65,X,y-py*.25],[x,Y+py*.25,X,Y+py*.65]];
+ const out=[];for(const box of boxes){const hash=hashScanRegion(pixels,W,H,...box);if(!hash)return null;out.push(...hash);}return out;
+}
+function scanCellFingerprints(data,rect,pixels){
+ const out=new Uint32Array(ROWS*COLS*2),w=rect.w/COLS,h=rect.h/ROWS;
+ for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+  const x=rect.x+c*w,y=rect.y+r*h,i=(r*COLS+c)*2;
+  // Include the rounded edge pixels that pixel() may read; a neighboring change can conservatively invalidate this tile too.
+  const hash=hashScanRegion(pixels,data.width,data.height,x-1,y-1,x+w+1,y+h+1);if(!hash)return null;out[i]=hash[0];out[i+1]=hash[1];
+ }
+ return out;
+}
+function scanClean(cells){if(!Array.isArray(cells)||cells.length!==ROWS*COLS)return false;const q=cropChecks(cells);return q.unknown===0&&q.violations===0&&q.countMismatch===0;}
+function buildScanCache(data,found,pixels,frame=null,hashes=null){
+ if(!pixels||!found||!scanClean(found.cells))return null;
+ const rect=found.rect;frame=frame||scanFrameFingerprint(data,rect,pixels);if(!frame)return null;
+ hashes=hashes||scanCellFingerprints(data,rect,pixels);if(!hashes)return null;
+ return {mode,rows:ROWS,cols:COLS,mines:TOTAL_MINES,width:data.width,height:data.height,rect:{...rect},theme:detectBoardTheme(data,rect),frame,hashes,cells:found.cells.map(v=>({...v}))};
+}
+function trySmartUpdate(data,previous,pixels){
+ if(!previous||!pixels||previous.mode!==mode||previous.rows!==ROWS||previous.cols!==COLS||previous.mines!==TOTAL_MINES||previous.width!==data.width||previous.height!==data.height||!scanClean(previous.cells))return null;
+ const rect=previous.rect;if(!rect||!previous.frame||previous.hashes?.length!==ROWS*COLS*2)return null;
+ const frame=scanFrameFingerprint(data,rect,pixels);if(!frame||frame.some((v,i)=>v!==previous.frame[i]))return null;
+ const theme=detectBoardTheme(data,rect);if(theme!==previous.theme)return null;
+ const hashes=scanCellFingerprints(data,rect,pixels);if(!hashes)return null;
+ const changed=[];for(let i=0;i<ROWS*COLS;i++)if(hashes[i*2]!==previous.hashes[i*2]||hashes[i*2+1]!==previous.hashes[i*2+1])changed.push(i);
+ // A large change, zoom, translation, theme change, or recompression is safer to treat as a fresh screenshot.
+ if(changed.length>Math.max(1,ROWS*COLS*.35))return null;
+ const cells=previous.cells.map(v=>v.confidence==='adaptive'?{...v,value:'?',confidence:'low'}:{...v}),w=rect.w/COLS,h=rect.h/ROWS,recognize=theme==='light'?classifyLight:classify;
+ for(const i of changed){const r=Math.floor(i/COLS),c=i%COLS;cells[i]=recognize(data,rect.x+c*w,rect.y+r*h,w,h);}
+ if(theme==='dark')recoverCoveredCells(cells);
+ if(!scanClean(cells))return null;
+ const found={rect:{...rect},cells,cols:COLS,rows:ROWS,checks:cropChecks(cells)};
+ return {found,cache:buildScanCache(data,found,pixels,frame,hashes),smart:{changed:changed.length,total:ROWS*COLS}};
+}
+function scanGrid(data,previous=null){
+ const pixels=scanPixels(data),quick=trySmartUpdate(data,previous,pixels);if(quick)return quick;
+ const found=detectGridForMode(data);return {found,cache:buildScanCache(data,found,pixels),smart:null};
+}
 // Keep image analysis off the main UI thread; cancellation is shared with the solver.
 function gridWorkerSource(){
- const functions=[pixel,hsv,avg,med,recognizeNeutralDigit,isBlueHighlight,highlightedBase,lightGlyphShape,classify,fitAxis,locateExpertGridCandidates,detectBoardTheme,classifyLight,readCropCells,cropChecks,lightFrameBounds,refineLightFrame,evaluateGridCandidates,autoCrop,validCustomDimensions,customCropPlausible,customGridGeometry,autoCropCustom,recoverCoveredCells,detectGridForMode];
- return "let mode,ROWS,COLS,TOTAL_MINES;\n"+functions.map(f=>f.toString()).join("\n")+"\nself.onmessage=e=>{try{({mode,ROWS,COLS,TOTAL_MINES}=e.data);self.postMessage({found:detectGridForMode(e.data.data)})}catch(err){self.postMessage({error:String(err.message||err)})}}";
+ const functions=[pixel,hsv,avg,med,recognizeNeutralDigit,isBlueHighlight,highlightedBase,lightGlyphShape,classify,fitAxis,locateExpertGridCandidates,detectBoardTheme,classifyLight,readCropCells,cropChecks,lightFrameBounds,refineLightFrame,evaluateGridCandidates,autoCrop,validCustomDimensions,customCropPlausible,customGridGeometry,autoCropCustom,recoverCoveredCells,detectGridForMode,scanPixels,hashScanRegion,scanFrameFingerprint,scanCellFingerprints,scanClean,buildScanCache,trySmartUpdate,scanGrid];
+ return "let mode,ROWS,COLS,TOTAL_MINES;\n"+functions.map(f=>f.toString()).join("\n")+"\nself.onmessage=e=>{try{({mode,ROWS,COLS,TOTAL_MINES}=e.data);self.postMessage(scanGrid(e.data.data,e.data.previous))}catch(err){self.postMessage({error:String(err.message||err)})}}";
 }
 function draw(){if(!raster)return;ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(src,0,0,preview.width,preview.height);if(!crop)return;ctx.save();ctx.scale(preview.width/raster.width,preview.height/raster.height);ctx.strokeStyle='rgba(102,237,210,.86)';ctx.lineWidth=Math.max(1,raster.width/1000);const skip=mode==="custom"?Math.max(1,Math.ceil(Math.max(ROWS,COLS)/40)):1;for(let r=0;r<=ROWS;r+=skip){let y=crop.y+r*crop.h/ROWS;ctx.beginPath();ctx.moveTo(crop.x,y);ctx.lineTo(crop.x+crop.w,y);ctx.stroke();}for(let c=0;c<=COLS;c+=skip){let x=crop.x+c*crop.w/COLS;ctx.beginPath();ctx.moveTo(x,crop.y);ctx.lineTo(x,crop.y+crop.h);ctx.stroke();}ctx.strokeStyle='#e9ed87';ctx.lineWidth=Math.max(3,raster.width/700);ctx.strokeRect(crop.x,crop.y,crop.w,crop.h);ctx.restore();}
 function formatJSON(){return JSON.stringify({image:imageName,width:COLS,height:ROWS,total_mines:TOTAL_MINES,flag_count:state.filter(x=>x.value==='F').length,unknown_count:state.filter(x=>x.value==='?').length,rows:Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(c=>c.value))},null,2);}
@@ -622,6 +678,8 @@ function customSettings(){
  const valid=![cols,rows,mines].some(Number.isNaN),ready=valid&&validCustomDimensions(cols,rows)&&Number.isInteger(mines)&&mines<=cols*rows;
  return {cols,rows,mines,valid,ready};
 }
+function rememberCustomSettings(cfg){if(!cfg.ready)return;try{localStorage.setItem('mso.custom.v16',JSON.stringify({cols:cfg.cols,rows:cfg.rows,mines:cfg.mines}));}catch{}}
+function restoreCustomSettings(){try{const cfg=JSON.parse(localStorage.getItem('mso.custom.v16')||'null');if(cfg&&validCustomDimensions(cfg.cols,cfg.rows)&&Number.isInteger(cfg.mines)&&cfg.mines>=0&&cfg.mines<=cfg.cols*cfg.rows){$("customCols").value=String(cfg.cols);$("customRows").value=String(cfg.rows);$("customMines").value=String(cfg.mines);}}catch{}}
 function validMineTotal(){return Number.isInteger(TOTAL_MINES)&&TOTAL_MINES>=0&&TOTAL_MINES<=ROWS*COLS;}
 function updateBoardLayout(){
  const board=$("board"),custom=mode==='custom';board.style.setProperty('--cols',Math.max(1,COLS));board.style.setProperty('--rows',Math.max(1,ROWS));board.style.setProperty('--board-min',Math.max(1,COLS)*19+'px');board.classList.toggle('compact',!custom&&mode!=='exp');board.classList.toggle('customBoard',custom);$("boardWrap").classList.toggle('customWrap',custom);board.style.setProperty('--tile',customTile+'px');$("zoomLabel").textContent=Math.round(customTile/23*100)+'%';$("customZoom").hidden=!custom||!state.length;
@@ -635,43 +693,52 @@ function customConfigMessage(cfg){
  return 'Total mines không được lớn hơn số ô của bàn.';
 }
 function customInputChanged(dimension){
- if(mode!=='custom')return;const cfg=customSettings();TOTAL_MINES=cfg.mines;
+ if(mode!=='custom')return;const cfg=customSettings();TOTAL_MINES=cfg.mines;scanInfo=null;rememberCustomSettings(cfg);
  if(!cfg.ready){invalidateProbability();if(dimension||!crop){state=[];crop=null;COLS=cfg.cols||0;ROWS=cfg.rows||0;draw();}render();say(customConfigMessage(cfg));return;}
  if(dimension||(!crop&&raster)){if(raster)detectAndRecognize();else{COLS=cfg.cols;ROWS=cfg.rows;invalidateProbability();render();say('');}return;}
  invalidateProbability();render();if(state.length){if(state.some(x=>x.value==='?'))say('Cần kiểm tra các ô (?) trước khi tính xác suất.');else beginSolve();}else say('');
 }
 function invalidateDecision(){decisionSerial++;if(decisionWorker){decisionWorker.terminate();decisionWorker=null;}decisionResult=null;analyzing=false;}
 function invalidateProbability(){serial++;if(gridWorker){gridWorker.terminate();gridWorker=null;}if(worker){worker.terminate();worker=null;}invalidateDecision();result=null;showProb=false;solving=false;}
-function render(){updateBoardLayout();const board=$("board");board.replaceChildren();const fragment=document.createDocumentFragment();const decisions=new Map((decisionResult?.ranked||[]).map(d=>[d.i,d])),choice=decisionResult?.ranked?.[0],pairs=new Set((decisionResult?.pairs||[]).flat());
+function render(){updateBoardLayout();const board=$("board"),choice=decisionResult?.ranked?.[0],displayResult=showProb?result:null,displayDecision=showProb?decisionResult:null,shape=mode+":"+ROWS+":"+COLS;
+ if(renderedState!==state||renderedResult!==displayResult||renderedDecision!==displayDecision||renderedShape!==shape){renderedState=state;renderedResult=displayResult;renderedDecision=displayDecision;renderedShape=shape;board.replaceChildren();const fragment=document.createDocumentFragment();const decisions=new Map((displayDecision?.ranked||[]).map(d=>[d.i,d])),pairs=new Set((displayDecision?.pairs||[]).flat());
  for(let i=0;i<state.length;i++){let v=state[i].value,el=document.createElement('button'),p=showProb&&v==='#'?result?.probabilities[i]:null;el.className='cell '+(v==='#'?'closed':v==='0'?'zero':v==='F'?'flag':v==='?'?'unknown':'n'+v);el.textContent=v==='#'?'·':v==='0'?'':v==='F'?'F':v;el.title='Hàng '+(Math.floor(i/COLS)+1)+', cột '+(i%COLS+1)+' · '+v+' · '+state[i].confidence;
  if(p){el.textContent=p.exact===100?"":p.label;el.className+=' prob';if(p.exact===0)el.className+=' p-safe';else if(p.exact===100)el.className+=' p-mine';else{el.className+=' p-risk';let hue=Math.round(145*(1-p.percent/100));el.style.backgroundColor='hsl('+hue+' 30% 28%)';}el.title+=' · Mine: '+p.percent+'%'+(p.exact===null?'':' (chắc chắn)');const d=decisions.get(i);if(d){el.title+=' · Safety '+d.safety.toFixed(2)+'% · Progress '+d.progress.toFixed(2)+'% · Secondary '+d.secondary.toFixed(2)+'% · Opening '+d.opening.toFixed(2)+'%';if(d.win!==null)el.title+=' · Win '+d.win.toFixed(2)+'%';}if(pairs.has(i))el.title+=' · 50/50 không thể tránh';if(choice?.i===i)el.className+=' p-choice';}
- el.addEventListener('click',()=>{if(showProb)return;invalidateProbability();state[i]={value:$("edit").value,confidence:"manual"};render();const n=state.filter(x=>x.value==="?").length;say(n?'Cần kiểm tra '+n+' ô (?)':'Đã sửa ô. Bấm Tính xác suất.');});fragment.append(el);}board.append(fragment);
+ el.setAttribute('data-index',String(i));fragment.append(el);}board.append(fragment);}
  let flag=state.filter(x=>x.value==='F').length,unknown=state.filter(x=>x.value==='?').length;$("flags").textContent=flag;$("covered").textContent=state.filter(x=>x.value==='#').length;$("unknown").textContent=unknown;$("minecount").textContent=validMineTotal()?TOTAL_MINES-flag:"—";$("save").disabled=!state.length;$("copy").disabled=!state.length;
  $("bulkCovered").hidden=!unknown||solving;$("solve").disabled=!state.length||unknown>0||solving||!validMineTotal();$("solve").textContent=solving?'Đang tính…':result?'Tính lại':'Tính xác suất';$("view").disabled=!result;$("view").textContent=showProb?'Hiện trạng thái':'Hiện xác suất';$("resultHeading").textContent=showProb?'Xác suất mìn (%)':'Kết quả nhận dạng';$("summary").hidden=!result;
  if(result){$("safeCount").textContent=result.safe;$("sureMineCount").textContent=result.certainMines;$("lowest").textContent=result.lowest===null?'—':(result.lowest===0?'0%':result.lowest.toFixed(2)+'%');}
  const eligible=!!result&&!result.safe&&result.lowest!==null;$("decisionLine").hidden=!eligible;$("decisionBtn").disabled=analyzing||solving||!eligible;$("decisionBtn").textContent=analyzing?"Đang phân tích…":decisionResult?"Đánh giá lại":"Đánh giá replay";$("decisionPick").hidden=!choice;$("decisionDetail").hidden=!choice;if(choice){$("decisionPick").textContent="H"+(Math.floor(choice.i/COLS)+1)+" C"+(choice.i%COLS+1);const info=choice.win!==null?"Win "+choice.win.toFixed(2)+"%":(choice.unavoidable?"50/50 bắt buộc":"2 nước "+choice.secondary.toFixed(2)+"%");$("decisionDetail").textContent=info+(choice.unavoidable&&choice.win!==null?" · 50/50 bắt buộc":"")+(decisionResult.pairs.length?" · "+decisionResult.pairs.length+" cặp 50/50":"")+(!decisionResult.complete?" · giới hạn phân tích":"");$("decisionLine").title="Đánh giá replay; giả định cờ đúng, cấu hình đồng khả năng. Win là xác suất thắng theo mô hình tối ưu; 2 nước là tiêu chí nhìn trước ngắn hạn.";}
 }
-function beginSolve(){if(!state.length)return;invalidateProbability();if(!validMineTotal()){render();say(TOTAL_MINES===null?"Nhập tổng số mìn ban đầu.":"Tổng mìn không hợp lệ với kích thước bàn.");return;}const n=state.filter(x=>x.value==="?").length;if(n){render();say('Cần kiểm tra '+n+' ô (?)');return;}let rows=Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(x=>x.value));let token=serial,mines=TOTAL_MINES;solving=true;render();say('');
- function finish(message){if(token!==serial)return;if(worker){worker.terminate();worker=null;}solving=false;if(message.error){result=null;showProb=false;say(message.error);}else{result=message.result;showProb=true;say('');}render();}
+$("board").addEventListener('click',e=>{const target=e.target.closest?.('button[data-index]');if(!target||showProb)return;const i=Number(target.getAttribute('data-index'));if(!Number.isInteger(i)||i<0||i>=state.length)return;invalidateProbability();gridCache=null;scanInfo=null;state=state.slice();state[i]={value:$("edit").value,confidence:"manual"};render();const n=state.filter(x=>x.value==="?").length;say(n?'Cần kiểm tra '+n+' ô (?)':'Đã sửa ô. Bấm Tính xác suất.');});
+function recognitionError(){
+ if(state.length!==ROWS*COLS)return 'Số ô được nhận diện không đúng với kích thước bàn.';
+ const q=cropChecks(state);if(q.countMismatch)return 'Số mìn hoặc cờ không khớp với bàn. Kiểm tra ảnh và Total mines.';
+ if(q.violations)return 'Ảnh/cờ mâu thuẫn tại '+q.violations+' ô số. Kiểm tra và sửa trước khi tính xác suất.';
+ return '';
+}
+function scanMessage(){return scanInfo?'Quét nhanh: '+scanInfo.changed+'/'+scanInfo.total+' ô nhận diện lại.':'';}
+function beginSolve(){if(!state.length)return;invalidateProbability();if(!validMineTotal()){render();say(TOTAL_MINES===null?"Nhập tổng số mìn ban đầu.":"Tổng mìn không hợp lệ với kích thước bàn.");return;}const n=state.filter(x=>x.value==="?").length;if(n){render();say('Cần kiểm tra '+n+' ô (?)');return;}const invalid=recognitionError();if(invalid){gridCache=null;scanInfo=null;render();say(invalid);return;}let rows=Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(x=>x.value));let token=serial,mines=TOTAL_MINES;solving=true;render();say(scanMessage());
+ function finish(message){if(token!==serial)return;if(worker){worker.terminate();worker=null;}solving=false;if(message.error){result=null;showProb=false;const retry=!!scanInfo&&!/giới hạn|quá phức tạp|quá lớn/i.test(message.error);gridCache=null;scanInfo=null;if(retry){detectAndRecognize({forceFull:true});return;}say(message.error);}else{result=message.result;showProb=true;say(scanMessage());}render();}
  function fallback(){setTimeout(()=>{if(token!==serial)return;try{finish({result:solveMineProbabilities(rows,mines)});}catch(e){finish({error:e.message});}},0);}
  try{const workerSrc=solveMineProbabilities.toString()+'\nself.onmessage=e=>{try{self.postMessage({result:solveMineProbabilities(e.data.rows,e.data.totalMines)})}catch(err){self.postMessage({error:err.message})}}';let u=URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'}));worker=new Worker(u);URL.revokeObjectURL(u);worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(token!==serial)return;worker.terminate();worker=null;fallback();};worker.postMessage({rows,totalMines:mines});}catch{fallback();}
 }
 function recoverCoveredCells(cells){const zeros=cells.filter(x=>x.value==="0"&&Number.isFinite(x.coreBase)&&x.coreSpread<=24);const black=zeros.length>=4?med(zeros.map(x=>x.coreBase)):null;for(const v of cells){if(v.value!=="?"||!Number.isFinite(v.coreBase)||v.coreSpread>22||v.coreBase<35||v.coreBase>120)continue;if(v.bevel>=7||(black!==null&&v.coreBase>=black+10&&v.coreSpread<=16)){v.value="#";v.confidence="adaptive";}}return cells;}
-function run(preclassified){if(!crop||!raster)return;if(mode==='custom'&&!customSettings().ready){say(customConfigMessage(customSettings()));return;}invalidateProbability();state=Array.isArray(preclassified)?preclassified:readCropCells(raster,crop);render();const n=state.filter(x=>x.value==="?").length;if(n)say(n+' ô chưa xác định - cần xác nhận trước khi tính xác suất.');else beginSolve();}
-function detectAndRecognize(){
- if(!raster)return;const source=raster;picking=0;first=null;invalidateProbability();const token=serial;state=[];crop=null;
- if(mode==='custom'){const cfg=customSettings();COLS=cfg.cols||0;ROWS=cfg.rows||0;TOTAL_MINES=cfg.mines;if(!cfg.ready){draw();render();say(customConfigMessage(cfg));return;}}
+function run(preclassified,smart=null){if(!crop||!raster)return;if(mode==='custom'&&!customSettings().ready){say(customConfigMessage(customSettings()));return;}invalidateProbability();if(!Array.isArray(preclassified))gridCache=null;scanInfo=smart;state=Array.isArray(preclassified)?preclassified:readCropCells(raster,crop);const n=state.filter(x=>x.value==="?").length;if(n){render();say(n+' ô chưa xác định - cần xác nhận trước khi tính xác suất.');}else beginSolve();}
+function detectAndRecognize(options={}){
+ if(!raster)return;const source=raster,previous=options.forceFull?null:gridCache;picking=0;first=null;invalidateProbability();const token=serial;state=[];crop=null;scanInfo=null;
+ if(mode==='custom'){const cfg=customSettings();COLS=cfg.cols||0;ROWS=cfg.rows||0;TOTAL_MINES=cfg.mines;if(!cfg.ready){gridCache=null;draw();render();say(customConfigMessage(cfg));return;}rememberCustomSettings(cfg);}
  draw();render();$("recognize").disabled=true;say('Đang tự dò khung bàn chơi...');
  const active=()=>source===raster&&token===serial;
  function finish(message){if(!active())return;if(gridWorker){gridWorker.terminate();gridWorker=null;}const found=message.found;
-  if(!found){if(message.error)console.warn('Grid detection failed',message.error);say(mode==='custom'?'Không tìm thấy đúng lưới '+COLS+' x '+ROWS+'. Kiểm tra kích thước, dùng ảnh chưa hiện xác suất hoặc Căn lưới 2 điểm.':'Không tìm thấy khung '+COLS+' x '+ROWS+'. Kiểm tra chế độ hoặc dùng Căn lưới 2 điểm.');return;}
+  if(!found){gridCache=null;if(message.error)console.warn('Grid detection failed',message.error);say(mode==='custom'?'Không tìm thấy đúng lưới '+COLS+' x '+ROWS+'. Kiểm tra kích thước, dùng ảnh chưa hiện xác suất hoặc Căn lưới 2 điểm.':'Không tìm thấy khung '+COLS+' x '+ROWS+'. Kiểm tra chế độ hoặc dùng Căn lưới 2 điểm.');return;}
   if(mode==='custom'&&(found.cols!==COLS||found.rows!==ROWS)){say('Khung không khớp Width và Height đã nhập.');return;}
-  crop=found.rect;draw();$("recognize").disabled=false;run(found.cells);
+  gridCache=message.cache||null;crop=found.rect;draw();$("recognize").disabled=false;run(found.cells,message.smart||null);
  }
- function fallback(){setTimeout(()=>{if(!active())return;try{finish({found:detectGridForMode(source)});}catch(e){finish({error:e.message});}},0);}
- try{const url=URL.createObjectURL(new Blob([gridWorkerSource()],{type:'text/javascript'}));gridWorker=new Worker(url);URL.revokeObjectURL(url);gridWorker.onmessage=e=>finish(e.data);gridWorker.onerror=()=>{if(!active())return;if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();};gridWorker.postMessage({data:source,mode,ROWS,COLS,TOTAL_MINES});}catch{if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();}
+ function fallback(){setTimeout(()=>{if(!active())return;try{finish(scanGrid(source,previous));}catch(e){finish({error:e.message});}},0);}
+ try{const url=URL.createObjectURL(new Blob([gridWorkerSource()],{type:'text/javascript'}));gridWorker=new Worker(url);URL.revokeObjectURL(url);gridWorker.onmessage=e=>finish(e.data);gridWorker.onerror=()=>{if(!active())return;if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();};gridWorker.postMessage({data:source,mode,ROWS,COLS,TOTAL_MINES,previous});}catch{if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();}
 }
-$("bulkCovered").onclick=()=>{let n=state.filter(x=>x.value==="?").length;if(!n)return;if(!confirm("Chỉ tiếp tục nếu cả "+n+" ô ? trong ảnh đều là ô chưa mở. Đổi tất cả thành ô đóng?"))return;invalidateProbability();for(const x of state)if(x.value==="?"){x.value="#";x.confidence="manual";}render();beginSolve();};
+$("bulkCovered").onclick=()=>{let n=state.filter(x=>x.value==="?").length;if(!n)return;if(!confirm("Chỉ tiếp tục nếu cả "+n+" ô ? trong ảnh đều là ô chưa mở. Đổi tất cả thành ô đóng?"))return;invalidateProbability();gridCache=null;scanInfo=null;state=state.map(x=>x.value==="?"?{value:"#",confidence:"manual"}:x);beginSolve();};
 function beginDecision(){if(!result||result.safe||result.lowest===null)return;invalidateDecision();let token=decisionSerial,rows=Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(x=>x.value)),base=result,mines=TOTAL_MINES;analyzing=true;render();say("");
  function finish(message){if(token!==decisionSerial)return;if(decisionWorker){decisionWorker.terminate();decisionWorker=null;}analyzing=false;if(message.error){say(message.error);}else{decisionResult=message.result;if(decisionResult.ranked.length){showProb=true;say("");}else say("Chưa hoàn tất đánh giá nâng cao trong giới hạn tính toán.");}render();}
  function fallback(){setTimeout(()=>{if(token!==decisionSerial)return;try{finish({result:analyzeReplayDecisions(rows,mines,base)});}catch(e){finish({error:e.message});}},0);}
@@ -683,6 +750,7 @@ function setDifficulty(next){
  for(const [key,id] of [['beg','modeBeg'],['int','modeInt'],['exp','modeExp'],['custom','modeCustom']])$(id).setAttribute('aria-pressed',String(mode===key));
  if(raster)detectAndRecognize();else{invalidateProbability();state=[];crop=null;picking=0;first=null;render();say(mode==='custom'&&!config.ready?customConfigMessage(config):'');}
 }
+restoreCustomSettings();
 for(const [key,id] of [['beg','modeBeg'],['int','modeInt'],['exp','modeExp'],['custom','modeCustom']])$(id).onclick=()=>setDifficulty(key);
 for(const id of ["customCols","customRows","customMines"]){$(id).addEventListener("change",()=>customInputChanged(id!=="customMines"));$(id).addEventListener("keydown",e=>{if(e.key==="Enter")$(id).blur();});}
 $("zoomOut").onclick=()=>setTileSize(customTile-3);$("zoomIn").onclick=()=>setTileSize(customTile+3);$("zoomFit").onclick=()=>setTileSize(Math.floor($("boardWrap").clientWidth/Math.max(1,COLS))-1);
@@ -724,7 +792,7 @@ $("pasteImage").addEventListener('click',async()=>{
   if(ticket===clipboardSerial){showPasteTarget();say('Clipboard chưa có ảnh. Hãy sao chép ảnh rồi dán lại.');}
  }catch{if(ticket===clipboardSerial)showPasteTarget();}
 });
-$("imageInput").addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';loadFile(file);});$("auto").onclick=detectAndRecognize;$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{if(!raster)return;if(mode==='custom'){const cfg=customSettings();if(!cfg.ready){say(customConfigMessage(cfg));return;}COLS=cfg.cols;ROWS=cfg.rows;TOTAL_MINES=cfg.mines;}invalidateProbability();picking=1;first=null;say('Bấm góc trên trái của ô đầu tiên - đúng giao điểm của lưới.');};
+$("imageInput").addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';loadFile(file);});$("auto").onclick=detectAndRecognize;$("auto").onclick=()=>detectAndRecognize({forceFull:true});$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{if(!raster)return;if(mode==='custom'){const cfg=customSettings();if(!cfg.ready){say(customConfigMessage(cfg));return;}COLS=cfg.cols;ROWS=cfg.rows;TOTAL_MINES=cfg.mines;}invalidateProbability();gridCache=null;scanInfo=null;picking=1;first=null;say('Bấm góc trên trái của ô đầu tiên - đúng giao điểm của lưới.');};
 preview.addEventListener('click',e=>{if(!picking||!raster)return;let b=preview.getBoundingClientRect(),x=(e.clientX-b.left)*raster.width/b.width,y=(e.clientY-b.top)*raster.height/b.height;if(picking===1){first={x,y};picking=2;say('Bấm góc dưới phải của ô cuối cùng.');}else{let w=x-first.x,h=y-first.y;if(mode==="custom"?(w<COLS*3||h<ROWS*3||Math.abs(w/COLS-h/ROWS)/Math.max(w/COLS,h/ROWS)>.20):(w<COLS||h<ROWS)){picking=1;say('Hai góc không hợp lệ. Chọn lại góc trên trái.');return;}crop={x:first.x,y:first.y,w,h};picking=0;draw();$("recognize").disabled=false;run();}});
 $("save").onclick=()=>{let a=document.createElement('a'),url=URL.createObjectURL(new Blob([formatJSON()],{type:'application/json'}));a.href=url;a.download=MODES[mode].name+'-replay-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(formatJSON());say('Đã sao chép ma trận JSON.');}catch{say('Trình duyệt không cho sao chép; sử dụng Lưu JSON.');}};
 </script></body></html>
