@@ -7,13 +7,19 @@
 <style>
 :root{color-scheme:dark;--bg:#111820;--panel:#1b2631;--border:#354554;--muted:#9db0c1;--accent:#71d4c0;--ink:#e6eef4}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}main{max-width:1440px;margin:auto;padding:24px}header{margin-bottom:14px}h1{font-size:25px;margin:0;font-weight:650}h2{font-size:15px;margin:0 0 12px}p{margin:5px 0;color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}.bar{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:10px 0}button,.file,select{font:inherit;background:#263744;border:1px solid #4a6171;color:var(--ink);padding:7px 11px;border-radius:6px;cursor:pointer}button:hover,.file:hover{border-color:var(--accent)}button:disabled{opacity:.4;cursor:not-allowed}button.primary,.file{background:var(--accent);color:#102827;border-color:var(--accent);font-weight:650}input[type=file]{position:absolute;left:-9999px}.status{padding:8px 10px;border-radius:6px;background:#111c26;color:var(--muted);margin:8px 0 0}.status[hidden]{display:none}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.stat{background:#111c26;padding:9px;border-radius:7px}.stat span{display:block;color:var(--muted);font-size:11px}.stat strong{font-size:19px;font-variant-numeric:tabular-nums}.boardWrap{overflow:auto}.board{display:grid;grid-template-columns:repeat(30,minmax(17px,1fr));grid-template-rows:repeat(16, minmax(17px,1fr));aspect-ratio:30/16;gap:2px;min-width:570px}.cell{font:700 12px/1 monospace;border:0;border-radius:2px;background:#364654;color:#d8e6ef;padding:0;min-width:0;min-height:0;cursor:pointer}.cell.closed{background:#293643;color:#7c8f9d}.cell.zero{background:#18222b;color:#6b8192}.cell.flag{color:#ffb491;background:#422e30;box-shadow:inset 0 0 0 1px #ffb491}.cell.unknown{color:#f7d26c;background:#5b492d}.cell.n1{color:#81c7ff}.cell.n2{color:#8edf9e}.cell.n3{color:#ff889a}.cell.n4{color:#e59af9}.cell.n5{color:#ffcc77}.cell.n6{color:#87e8e9}.cell.n7,.cell.n8{color:#fff}.cell:hover{outline:2px solid var(--accent);z-index:2}.canvasBox{position:relative;background:#0b1119;border-radius:8px;overflow:hidden;min-height:120px}.canvasBox canvas{display:block;width:100%;height:auto;cursor:crosshair} @media(max-width:980px){.layout{grid-template-columns:1fr}main{padding:12px}header{align-items:flex-start;flex-direction:column}}
-.resultHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.resultHead h2{margin:0}.resultHead .bar{margin:0;gap:5px}.resultHead button{padding:5px 8px;font-size:12px}.summary{display:flex;align-items:center;gap:14px;margin:9px 0 0;flex-wrap:wrap;font-variant-numeric:tabular-nums}.summary[hidden],button[hidden]{display:none}.summary strong{color:var(--accent)}.summary .mine{color:#ffa3a1}.cell.prob{font-size:11px}.cell.p-safe{background:#1f5a4a;color:#b5ffd1;box-shadow:inset 0 0 0 1px #9af5d4}.cell.p-mine{background:#8f313b;color:#ffd1cc;box-shadow:inset 0 0 0 1px #ff7e85}.cell.p-risk{color:#f4f8fa;box-shadow:inset 0 0 0 1px rgba(228,238,247,.28)}.cell.p-choice{outline:2px solid #b4cfff;outline-offset:-2px}.decisionLine{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:9px 0 0;font-size:13px}.decisionLine[hidden]{display:none}.decisionLine strong{color:#b4cfff}.decisionLine button{padding:5px 9px;font-size:12px}.decisionLine .detail{color:var(--muted)}</style>
+.resultHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.resultHead h2{margin:0}.resultHead .bar{margin:0;gap:5px}.resultHead button{padding:5px 8px;font-size:12px}.summary{display:flex;align-items:center;gap:14px;margin:9px 0 0;flex-wrap:wrap;font-variant-numeric:tabular-nums}.summary[hidden],button[hidden]{display:none}.summary strong{color:var(--accent)}.summary .mine{color:#ffa3a1}.cell.prob{font-size:11px}.cell.p-safe{background:#1f5a4a;color:#b5ffd1;box-shadow:inset 0 0 0 1px #9af5d4}.cell.p-mine{background:#8f313b;color:#ffd1cc;box-shadow:inset 0 0 0 1px #ff7e85}.cell.p-risk{color:#f4f8fa;box-shadow:inset 0 0 0 1px rgba(228,238,247,.28)}.cell.p-choice{outline:2px solid #b4cfff;outline-offset:-2px}.decisionLine{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:9px 0 0;font-size:13px}.decisionLine[hidden]{display:none}.decisionLine strong{color:#b4cfff}.decisionLine button{padding:5px 9px;font-size:12px}.decisionLine .detail{color:var(--muted)}
+#pasteImage{background:var(--accent);color:#102827;border-color:var(--accent);font-weight:650}
+@media(min-width:981px) and (hover:hover) and (pointer:fine){#pasteImage{display:none}}
+.pasteTarget{min-height:52px;padding:12px;margin:0 0 10px;border:1px dashed var(--accent);border-radius:7px;color:var(--ink);background:#111c26;font-size:16px;outline:none;cursor:text;-webkit-user-select:text;user-select:text}
+.pasteTarget:empty::before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}
+.pasteTarget[hidden]{display:none}.pasteTarget:focus{border-style:solid;box-shadow:0 0 0 1px var(--accent)}
+</style>
 </head>
 <body><main>
 <header><h1>Replay Board Recognizer</h1></header>
 <div class="layout">
-<section class="panel"><h2>Ảnh đầu vào</h2><div class="bar"><label class="file" for="imageInput">Chọn ảnh replay</label><input id="imageInput" type="file" accept="image/*"><button id="auto" disabled>Tự dò lưới</button><button id="calibrate" disabled>Căn lưới 2 điểm</button><button class="primary" id="recognize" disabled>Nhận dạng</button></div>
-<div class="canvasBox"><canvas id="preview" width="800" height="100"></canvas></div><div id="status" class="status" role="status" hidden></div></section>
+<section class="panel"><h2>Ảnh đầu vào</h2><div class="bar"><label class="file" for="imageInput">Chọn ảnh replay</label><input id="imageInput" type="file" accept="image/*"><button id="pasteImage" type="button">Dán ảnh</button><button id="auto" disabled>Tự dò lưới</button><button id="calibrate" disabled>Căn lưới 2 điểm</button><button class="primary" id="recognize" disabled>Nhận dạng</button></div>
+<div id="pasteTarget" class="pasteTarget" contenteditable="true" role="textbox" aria-label="Dán ảnh từ clipboard" data-placeholder="Chạm và giữ ở đây → Dán" inputmode="none" spellcheck="false" hidden></div><div class="canvasBox"><canvas id="preview" width="800" height="100"></canvas></div><div id="status" class="status" role="status" hidden></div></section>
 <section class="panel"><div class="resultHead"><h2 id="resultHeading">Kết quả nhận dạng</h2><div class="bar"><button id="solve" disabled>Tính xác suất</button><button id="view" disabled>Hiện xác suất</button></div></div><div class="stats"><div class="stat"><span>Ô đóng</span><strong id="covered">—</strong></div><div class="stat"><span>Cờ</span><strong id="flags">—</strong></div><div class="stat"><span>Mìn còn lại</span><strong id="minecount">—</strong></div><div class="stat"><span>Cần kiểm tra</span><strong id="unknown">—</strong></div></div><div class="boardWrap"><div class="board" id="board"></div></div><div class="summary" id="summary" hidden><span><strong id="safeCount">0</strong> ô an toàn</span><span><strong class="mine" id="sureMineCount">0</strong> mìn chắc chắn</span><span>Thấp nhất: <strong id="lowest">—</strong></span></div><div id="decisionLine" class="decisionLine" hidden><button id="decisionBtn">Đánh giá replay</button><strong id="decisionPick" hidden></strong><span id="decisionDetail" class="detail" hidden></span></div>
 <div class="bar"><span>Sửa ô:</span><select id="edit"><option value="?">Chưa chắc (?)</option><option value="#">Ô đóng (#)</option><option value="F">Cờ (F)</option><option value="0">Trống (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="bulkCovered" hidden>Đổi ? thành ô đóng</button><button id="copy" disabled>Sao chép JSON</button><button id="save" disabled>Lưu JSON</button></div></section></div>
 
@@ -472,9 +478,42 @@ function beginDecision(){if(!result||result.safe||result.lowest===null)return;in
 $("decisionBtn").onclick=beginDecision;
 $("solve").onclick=beginSolve;
 $("view").onclick=()=>{if(result){showProb=!showProb;render();}};
-let loadSerial=0;
-function loadFile(file){if(!file)return;const token=++loadSerial;invalidateProbability();imageName=file.name;const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{URL.revokeObjectURL(url);if(token!==loadSerial)return;src.width=preview.width=img.naturalWidth;src.height=preview.height=img.naturalHeight;sc.drawImage(img,0,0);raster=sc.getImageData(0,0,src.width,src.height);for(const id of ['auto','calibrate'])$(id).disabled=false;detectAndRecognize();};img.onerror=()=>{URL.revokeObjectURL(url);if(token===loadSerial)say('Không đọc được ảnh. Hãy thử PNG hoặc WEBP.');};img.src=url;}
-$("imageInput").addEventListener('change',e=>loadFile(e.target.files[0]));$("auto").onclick=detectAndRecognize;$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{picking=1;first=null;say('Bấm góc trên trái của ô đầu tiên - đúng giao điểm của lưới.');};
+let loadSerial=0,clipboardSerial=0;
+function loadFile(file){if(!file)return;const token=++loadSerial;++clipboardSerial;$("pasteTarget").hidden=true;$("pasteTarget").textContent="";invalidateProbability();imageName=file.name||("clipboard."+(file.type==="image/jpeg"?"jpg":file.type==="image/webp"?"webp":"png"));const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{URL.revokeObjectURL(url);if(token!==loadSerial)return;src.width=preview.width=img.naturalWidth;src.height=preview.height=img.naturalHeight;sc.drawImage(img,0,0);raster=sc.getImageData(0,0,src.width,src.height);for(const id of ['auto','calibrate'])$(id).disabled=false;detectAndRecognize();};img.onerror=()=>{URL.revokeObjectURL(url);if(token===loadSerial)say('Không đọc được ảnh. Hãy thử PNG hoặc WEBP.');};img.src=url;}
+// All image sources use the existing decode, grid detection and solver pipeline.
+function imageFromPaste(data){
+ if(!data)return null;
+ for(const item of Array.from(data.items||[])){
+  if(item.kind==='file'&&/^image\//i.test(item.type||'')){const file=item.getAsFile();if(file)return file;}
+ }
+ return Array.from(data.files||[]).find(file=>/^image\//i.test(file.type||'')||(!file.type&&/\.(png|jpe?g|webp|gif|bmp|heic|heif|avif)$/i.test(file.name||'')))||null;
+}
+function showPasteTarget(){
+ const target=$("pasteTarget");target.hidden=false;target.textContent='';target.focus();
+}
+document.addEventListener('paste',event=>{
+ const target=$("pasteTarget"),image=imageFromPaste(event.clipboardData);
+ if(image){event.preventDefault();loadFile(image);return;}
+ if(event.target===target||target.contains(event.target)){event.preventDefault();target.textContent='';say('Clipboard chưa có ảnh. Hãy sao chép ảnh rồi dán lại.');}
+});
+$("pasteTarget").addEventListener('input',()=>{$("pasteTarget").textContent='';});
+$("pasteImage").addEventListener('click',async()=>{
+ const ticket=++clipboardSerial;
+ // Reveal the native paste target immediately; it remains usable if read() is denied.
+ const target=$("pasteTarget");target.hidden=false;target.textContent='';
+ if(!navigator.clipboard||typeof navigator.clipboard.read!=='function'){showPasteTarget();return;}
+ try{
+  const items=await navigator.clipboard.read();
+  if(ticket!==clipboardSerial)return;
+  for(const item of items){
+   const type=['image/png','image/jpeg','image/webp','image/avif','image/gif'].find(t=>item.types.includes(t))||item.types.find(t=>/^image\//i.test(t)&&t!=='image/svg+xml');
+   if(!type)continue;
+   try{const blob=await item.getType(type);if(ticket!==clipboardSerial)return;if(blob&&blob.size){loadFile(blob);return;}}catch{}
+  }
+  if(ticket===clipboardSerial){showPasteTarget();say('Clipboard chưa có ảnh. Hãy sao chép ảnh rồi dán lại.');}
+ }catch{if(ticket===clipboardSerial)showPasteTarget();}
+});
+$("imageInput").addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';loadFile(file);});$("auto").onclick=detectAndRecognize;$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{picking=1;first=null;say('Bấm góc trên trái của ô đầu tiên - đúng giao điểm của lưới.');};
 preview.addEventListener('click',e=>{if(!picking||!raster)return;let b=preview.getBoundingClientRect(),x=(e.clientX-b.left)*preview.width/b.width,y=(e.clientY-b.top)*preview.height/b.height;if(picking===1){first={x,y};picking=2;say('Bấm góc dưới phải của ô cuối cùng.');}else{let w=x-first.x,h=y-first.y;if(w<30||h<16){picking=1;say('Hai góc không hợp lệ. Chọn lại góc trên trái.');return;}crop={x:first.x,y:first.y,w,h};picking=0;draw();$("recognize").disabled=false;run();}});
 $("save").onclick=()=>{let a=document.createElement('a'),url=URL.createObjectURL(new Blob([formatJSON()],{type:'application/json'}));a.href=url;a.download='expert-replay-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(formatJSON());say('Đã sao chép ma trận JSON.');}catch{say('Trình duyệt không cho sao chép; sử dụng Lưu JSON.');}};
 </script></body></html>
