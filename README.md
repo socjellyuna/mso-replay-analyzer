@@ -1,13 +1,14 @@
 # mso-replay-analyzer
-Minesweeper replay screenshot analyzer (Beginner, Intermediate, and Expert) — local image processing and mine probability calculations.
+Minesweeper replay screenshot analyzer (Beginner, Intermediate, Expert, and Custom) — local image processing and mine probability calculations.
 
 **Website:** [Replay Board Recognizer](https://socjellyuna.github.io/mso-replay-analyzer/)  
-**Current version:** V13
+**Current version:** V14
 
 ## Changelog
 
 | Version | Updates |
 | --- | --- |
+| **V14** | Added Custom mode for independent board dimensions up to 100 × 100 (10,000 cells), with automatic grid detection and manual width/height fallback. Enter the initial total mine count once per board, including counts above 999. Added scrollable, zoomable Custom results, memory-aware handling of large screenshots, and bounded exact probability calculations for larger boards. |
 | **V13** | Added Beg (9 × 9, 10 mines), Int (16 × 16, 40 mines), and Exp (30 × 16, 99 mines) selection. Grid detection, calibration, probability calculations, Decision Engine, and JSON export now use the selected difficulty. |
 | **V12** | Added direct image pasting with `Ctrl + V` on laptops and a **Paste Image** button on mobile devices. Automatically recognizes the board and calculates mine probabilities after pasting. Includes a manual paste fallback when clipboard access is restricted. |
 | **V11** | Improved automatic Expert board detection on mobile devices and for screenshots with white margins, cropping, or resizing. Preserved the probability solver. |
@@ -24,7 +25,8 @@ Minesweeper replay screenshot analyzer (Beginner, Intermediate, and Expert) — 
 
 ## How to Use
 
-- Select **Beg**, **Int**, or **Exp** at the top of the page before loading or pasting the screenshot. Changing the difficulty reanalyzes the current image.
+- Select **Beg**, **Int**, **Exp**, or **Custom** at the top of the page before loading or pasting the screenshot. Changing the difficulty reanalyzes the current image.
+- **Custom:** Enter the board's initial **Total mines** (not the remaining count). Leave **Width** and **Height** blank for automatic detection, or enter values from 1 to 100 for manual calibration. Keep the same total mine count for subsequent screenshots of the same board and update it when starting a different board. Use the zoom buttons and scroll the result grid for large boards. If exact analysis exceeds the computation limit, the app reports that instead of presenting guessed probabilities.
 
 - **Laptop:** Capture or copy a screenshot of the board, open the website, and press `Ctrl + V` (or `⌘ + V` on Mac).
 - **Mobile:** Copy an image, open the website, and tap **Paste Image**. If necessary, long-press the paste area and select **Paste**.
