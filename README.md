@@ -2,12 +2,13 @@
 Minesweeper replay screenshot analyzer (Beginner, Intermediate, Expert, and Custom) — local image processing and mine probability calculations.
 
 **Website:** [Replay Board Recognizer](https://socjellyuna.github.io/mso-replay-analyzer/)  
-**Current version:** V16
+**Current version:** V17
 
 ## Changelog
 
 | Version | Updates |
 | --- | --- |
+| **V17** | Added a Clear Image button in Beg, Int, Exp, and Custom. Clears the input image, grid, recognition and probability results, move evaluation, and Smart Update cache, and cancels pending processing. Keeps the selected difficulty and saved Custom configuration. |
 | **V16** | Added Smart Update: reuses the last valid grid and pixel-identical cells for matching screenshots, reclassifies changed cells, and falls back to full recognition when alignment, dimensions, theme, or board consistency changes. Reduced redundant board rendering, stores the last valid Custom configuration locally, and checks recognized clues and mine totals before solving. |
 | **V15** | Custom now requires Width, Height, and initial Total mines before recognition; automatic dimension inference has been removed. Automatic grid alignment remains available for the entered dimensions. Grid detection runs in a background worker to reduce UI freezes, and rejects tiny false grid candidates. Beg, Int, and Exp are unchanged. |
 | **V14** | Added Custom mode for independent board dimensions up to 100 × 100 (10,000 cells), with automatic grid detection and manual width/height fallback. Enter the initial total mine count once per board, including counts above 999. Added scrollable, zoomable Custom results, memory-aware handling of large screenshots, and bounded exact probability calculations for larger boards. |
@@ -33,5 +34,6 @@ Minesweeper replay screenshot analyzer (Beginner, Intermediate, Expert, and Cust
 - **Laptop:** Capture or copy a screenshot of the board, open the website, and press `Ctrl + V` (or `⌘ + V` on Mac).
 - **Mobile:** Copy an image, open the website, and tap **Paste Image**. If necessary, long-press the paste area and select **Paste**.
 - You can also select an image from your device. Use screenshots without existing mine-probability overlays. For successive screenshots with the same framed grid and image dimensions, Smart Update automatically reuses unchanged tiles. Use **Tự dò lưới** to force a complete scan. If automatic grid detection fails, check the dimensions or use manual two-point calibration.
+- Click **Xóa ảnh** (Clear Image) to remove the current screenshot and all analysis results while keeping your selected board settings.
 - Review any cells marked `?` before calculating probabilities. The solver assumes existing flags are correct; results depend on accurate image recognition and board data.
 - Images are processed locally in your browser and are not uploaded to a server. The tool is intended for replay analysis and practice.
