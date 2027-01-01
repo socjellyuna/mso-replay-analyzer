@@ -2,12 +2,13 @@
 Minesweeper replay screenshot analyzer (Beginner, Intermediate, Expert, and Custom) — local image processing and mine probability calculations.
 
 **Website:** [Replay Board Recognizer](https://socjellyuna.github.io/mso-replay-analyzer/)  
-**Current version:** V18
+**Current version:** V19
 
 ## Changelog
 
 | Version | Updates |
 | --- | --- |
+| **V19** | Stability update: clears stale recognition and risk maps when images change or alignment starts, prevents outdated exports and callbacks, improves light-theme recognition on low-resolution screenshots, and increases number contrast. Preserves Smart Scan and the exact probability engine. |
 | **V18** | Localized the entire interface to concise English labels, renamed the Custom selector to Cus, and introduced a soft pastel-blue theme with distinct certainty borders and readable risk cells. Recognition and solver behavior are unchanged. |
 | **V17** | Added a Clear Image button in Beg, Int, Exp, and Custom. Clears the input image, grid, recognition and probability results, move evaluation, and Smart Update cache, and cancels pending processing. Keeps the selected difficulty and saved Custom configuration. |
 | **V16** | Added Smart Update: reuses the last valid grid and pixel-identical cells for matching screenshots, reclassifies changed cells, and falls back to full recognition when alignment, dimensions, theme, or board consistency changes. Reduced redundant board rendering, stores the last valid Custom configuration locally, and checks recognized clues and mine totals before solving. |
