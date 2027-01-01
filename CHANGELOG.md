@@ -1,0 +1,226 @@
+# Changelog
+
+All notable changes to MSO Replay Analyzer are documented in this file.
+
+Entries are grouped by the type of change and listed in reverse chronological order, following the general structure of [Keep a Changelog](https://keepachangelog.com/).
+
+The original V1–V20.1 version numbers are preserved. Historical release dates are omitted where they have not been verified.
+
+## [Unreleased]
+
+### Changed
+
+- Reorganized the project documentation into a concise README and a dedicated changelog. No application behavior has changed.
+
+## [V20.1]
+
+### Fixed
+
+- Corrected grid placement on full-size replay screenshots, particularly those using Letters and other alternate skins.
+- Reduced the risk of accepting shifted grids with missing rows or columns.
+
+### Changed
+
+- Added independent row and column continuity checks to grid validation.
+- Added fixed-dimension fallback alignment for preset board modes.
+- Improved crop selection using cell consistency and skin evidence.
+- Improved Theme and Skin detection for resized screenshots; ambiguous labels remain displayed as `-`.
+
+## [V20]
+
+### Added
+
+- Recognition support for Classic (light), Classic (night shift), Low resolution, Low resolution (Pixelated), Letters, and No numbers, in addition to Classic.
+- Automatic detection and display of Theme and Skin, with `-` for ambiguous appearances.
+- Recognition of revealed mines as `M`.
+
+### Changed
+
+- Prevented probability calculations on replay frames containing revealed mines.
+- Preserved Smart Update, difficulty modes, and the exact probability solver.
+
+## [V19]
+
+### Fixed
+
+- Cleared stale recognition results and risk maps when images change or manual alignment begins.
+- Prevented outdated exports and callbacks from restoring stale results.
+- Improved light-theme recognition on low-resolution screenshots.
+
+### Changed
+
+- Increased board number contrast for readability.
+- Preserved Smart Scan and the exact probability engine.
+
+## [V18]
+
+### Changed
+
+- Localized the entire interface to concise English labels.
+- Renamed the Custom mode selector to Cus.
+- Introduced a soft pastel-blue interface with distinct certainty borders and more readable risk cells.
+- Kept existing recognition and solver behavior unchanged.
+
+## [V17]
+
+### Added
+
+- Clear Image functionality for Beg, Int, Exp, and Custom modes.
+
+### Changed
+
+- Clear removes the input image, grid, recognized cells, probabilities, move evaluation, and Smart Update cache.
+- Pending processing is cancelled when clearing the board.
+- Selected difficulty and saved Custom settings are preserved.
+
+## [V16]
+
+### Added
+
+- Smart Update for consecutive screenshots with matching grid geometry.
+- Reuse of the last valid grid and pixel-identical cells, with reclassification of changed cells.
+- Local storage of the latest valid Custom configuration.
+
+### Changed
+
+- Fallback to full recognition when alignment, dimensions, theme, or board consistency changes.
+- Reduced redundant board rendering.
+- Added checks of recognized clues and mine totals before solving.
+
+## [V15]
+
+### Changed
+
+- Required Width, Height, and the initial Total mines before Custom recognition.
+- Retained automatic alignment for the manually entered dimensions.
+- Moved grid detection to a background worker to reduce interface freezes.
+- Rejected candidates corresponding to implausibly small grids.
+- Kept Beg, Int, and Exp unchanged.
+
+### Removed
+
+- Automatic inference of Custom board dimensions.
+
+## [V14]
+
+### Added
+
+- Custom mode with independent board dimensions up to 100 × 100 (10,000 cells).
+- Automatic grid detection with manual width and height fallback.
+- Manual entry of the initial mine count, including totals above 999.
+- Scrollable and zoomable result grids for large boards.
+
+### Changed
+
+- Added memory-aware handling of large screenshots.
+- Bounded exact probability calculations for larger boards.
+
+## [V13]
+
+### Added
+
+- Beginner (9 × 9, 10 mines), Intermediate (16 × 16, 40 mines), and Expert (30 × 16, 99 mines) modes.
+
+### Changed
+
+- Grid detection, calibration, probability calculations, Decision Engine, and JSON export now use the selected difficulty.
+
+## [V12]
+
+### Added
+
+- Direct clipboard image insertion using Ctrl + V on laptops.
+- A Paste Image button for mobile devices, with a manual fallback when clipboard access is restricted.
+
+### Changed
+
+- Automatically recognizes the board and calculates probabilities after pasting an image.
+
+## [V11]
+
+### Fixed
+
+- Improved automatic Expert board detection for mobile screenshots and images with white margins, cropping, or resizing.
+
+### Changed
+
+- Preserved probability solver behavior.
+
+## [V10]
+
+### Added
+
+- Recognition of blue-highlighted covered cells and flags in both Light and Dark Mode.
+- Website deployment through GitHub Pages.
+
+## [V9]
+
+### Fixed
+
+- Improved recognition of digits 7 and 8 in both themes using real screenshot samples.
+
+## [V8]
+
+### Added
+
+- Light Mode screenshot support.
+
+### Fixed
+
+- Improved recognition of covered cells, numbers, and flags in light-theme and mobile screenshots.
+
+## [V7]
+
+### Added
+
+- No Flag (NF) support for replay analysis and Safest Move evaluation.
+
+### Changed
+
+- Prioritized safe cells before guess evaluation.
+- Treated 100% probability mine cells as confirmed mines internally, without requiring manual flags.
+
+## [V6]
+
+### Added
+
+- Automatic detection of the 30 × 16 Expert board grid.
+- Optional manual two-point grid calibration.
+
+## [V5]
+
+### Added
+
+- Guess evaluation through the Decision Engine / Safest Move feature.
+
+### Changed
+
+- Improved the risk map with subtle borders for intermediate-probability cells.
+
+## [V4]
+
+### Changed
+
+- Highlighted flagged cells (`F`), safe cells (0% mine probability), and confirmed mines (100%) with bright borders.
+- Hid the numeric 100 label on red confirmed-mine cells.
+
+## [V3]
+
+### Added
+
+- Mine probability calculations and visualization for Expert boards.
+- Review of unidentified cells before probability calculations.
+
+## [V2]
+
+### Changed
+
+- Simplified the recognition interface by removing unnecessary secondary information.
+
+## [V1]
+
+### Added
+
+- Initial Expert replay screenshot recognizer for a 30 × 16 board with 480 cells and 99 mines.
+- Recognition of covered cells, flags, and numbers.
+- Manual cell editing and JSON export.
