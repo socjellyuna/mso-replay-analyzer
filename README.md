@@ -2,12 +2,13 @@
 Minesweeper replay screenshot analyzer (Beginner, Intermediate, Expert, and Custom) — local image processing and mine probability calculations.
 
 **Website:** [Replay Board Recognizer](https://socjellyuna.github.io/mso-replay-analyzer/)  
-**Current version:** V19
+**Current version:** V20
 
 ## Changelog
 
 | Version | Updates |
 | --- | --- |
+| **V20** | Expanded screenshot recognition to Classic (light), Classic (night shift), Low resolution, Low resolution (Pixelated), Letters, and No numbers, in addition to Classic. Adds automatic Theme and Skin labels, using `-` for ambiguous appearances, and recognizes revealed mines as `M` without running the probability engine on completed or lost replay frames. Keeps Smart Update, board modes, and the exact solver. |
 | **V19** | Stability update: clears stale recognition and risk maps when images change or alignment starts, prevents outdated exports and callbacks, improves light-theme recognition on low-resolution screenshots, and increases number contrast. Preserves Smart Scan and the exact probability engine. |
 | **V18** | Localized the entire interface to concise English labels, renamed the Custom selector to Cus, and introduced a soft pastel-blue theme with distinct certainty borders and readable risk cells. Recognition and solver behavior are unchanged. |
 | **V17** | Added a Clear Image button in Beg, Int, Exp, and Custom. Clears the input image, grid, recognition and probability results, move evaluation, and Smart Update cache, and cancels pending processing. Keeps the selected difficulty and saved Custom configuration. |
@@ -37,5 +38,6 @@ Minesweeper replay screenshot analyzer (Beginner, Intermediate, Expert, and Cust
 - **Mobile:** Copy an image, open the website, and tap **Paste**. If necessary, long-press the paste area and select **Paste**.
 - Use **Upload** to select an image from your device. Use screenshots without existing mine-probability overlays. For successive screenshots with the same framed grid and image dimensions, Smart Update automatically reuses unchanged tiles. Use **Auto Grid** to force a complete scan. If automatic grid detection fails, check the dimensions or use **Align** (two-point calibration).
 - Click **Clear** to remove the current screenshot and all analysis results while keeping your selected board settings.
+- **Theme and Skin:** Automatically detected below the results heading. A dash (`-`) means the screenshot does not provide enough evidence. Forced Classic palettes can hide the underlying Light/Dark setting, and low-resolution variants may be indistinguishable after resizing. Random colours and Random letters are not supported. Review uncertain cells or use Align if needed.
 - Review any cells marked `?` before calculating probabilities. The solver assumes existing flags are correct; results depend on accurate image recognition and board data.
 - Images are processed locally in your browser and are not uploaded to a server. The tool is intended for replay analysis and practice.
