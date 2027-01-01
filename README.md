@@ -2,12 +2,13 @@
 Minesweeper replay screenshot analyzer (Beginner, Intermediate, Expert, and Custom) — local image processing and mine probability calculations.
 
 **Website:** [Replay Board Recognizer](https://socjellyuna.github.io/mso-replay-analyzer/)  
-**Current version:** V20
+**Current version:** V20.1
 
 ## Changelog
 
 | Version | Updates |
 | --- | --- |
+| **V20.1** | Fixed incorrect grid placement on full-size replay screenshots, particularly Letters and other alternate skins. Adds independent row/column continuity checks, fixed-dimension fallback alignment for all preset modes, and crop selection using both cell consistency and skin evidence. Improves Theme/Skin detection on resized screenshots; ambiguous labels remain `-`. |
 | **V20** | Expanded screenshot recognition to Classic (light), Classic (night shift), Low resolution, Low resolution (Pixelated), Letters, and No numbers, in addition to Classic. Adds automatic Theme and Skin labels, using `-` for ambiguous appearances, and recognizes revealed mines as `M` without running the probability engine on completed or lost replay frames. Keeps Smart Update, board modes, and the exact solver. |
 | **V19** | Stability update: clears stale recognition and risk maps when images change or alignment starts, prevents outdated exports and callbacks, improves light-theme recognition on low-resolution screenshots, and increases number contrast. Preserves Smart Scan and the exact probability engine. |
 | **V18** | Localized the entire interface to concise English labels, renamed the Custom selector to Cus, and introduced a soft pastel-blue theme with distinct certainty borders and readable risk cells. Recognition and solver behavior are unchanged. |

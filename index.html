@@ -650,11 +650,124 @@ function autoCropCustom(data,requestedCols,requestedRows){
  }finally{[COLS,ROWS]=prior;}
 }
 
+
+// Check grid-line continuity independently of symbol recognition. A full row
+// or column in the header/frame has no perpendicular cell dividers.
+function gridBandEvidence(data,rect){
+ const w=rect.w/COLS,h=rect.h/ROWS,lum=(x,y)=>avg(pixel(data,x,y));
+ function bands(across){
+  const n=across?ROWS:COLS,k=across?COLS:ROWS,p=across?w:h,out=[];
+  if(k<3)return out;
+  const delta=Math.max(1,Math.min(3,p*.09)),tol=Math.max(1,p*.12);
+  for(let i=0;i<n;i++){
+   let sum=0,num=0;
+   for(let j=1;j<k;j+=Math.max(1,Math.floor(k/20)))for(const u of [.28,.67]){
+    let v=0;for(let d=-tol;d<=tol+.01;d+=Math.max(.7,tol/3)){
+     const a=across?rect.x+j*w+d:rect.x+(i+u)*w,b=across?rect.y+(i+u)*h:rect.y+j*h+d;
+     const center=lum(a,b),left=across?lum(a-delta,b):lum(a,b-delta),right=across?lum(a+delta,b):lum(a,b+delta);
+     v=Math.max(v,(left+right)/2-center,.45*Math.abs(left-right));
+    }
+    sum+=v;num++;
+   }out.push(sum/Math.max(1,num));
+  }return out;
+ }
+ const a=bands(true),b=bands(false);
+ function weak(v){if(v.length<3)return 0;const m=med(v);if(m<2)return 0;return v.filter(x=>x<Math.max(1.2,m*.20)).length;}
+ return {bad:weak(a)+weak(b),strength:(a.length?med(a):0)+(b.length?med(b):0)};
+}
+function skinGridRank(data,g){
+ if(!g)return null;const q=g.checks,info=detectSkinInfo(data,g.rect),band=gridBandEvidence(data,g.rect),N=COLS*ROWS;
+ // Appearance is evidence, not a substitute for consistency. Prefer a confidently
+ // matched skin (including on an otherwise valid but shifted board).
+ const appearance=info.used>=2?info.ranked[0].score:.36;
+ return {g,info,band,cost:600*q.unknown/N+600*q.violations/Math.max(1,q.clues)+600*q.countMismatch/N+10*band.bad+18*appearance};
+}
+
+// A tightly cropped screenshot has a small side/bottom frame surrounding the
+// board and a header of roughly 3.5 cells. Use it only as an additional proposal.
+function frameGridProposals(data){
+ const {width:W,height:H}=data,pts=[pixel(data,0,0),pixel(data,W-1,0),pixel(data,0,H-1),pixel(data,W-1,H-1)];
+ let x0=0,y0=0,x1=W,y1=H;
+ // Remove uniform screenshot padding if all four corners agree.
+ if(pts.every(p=>p.every((v,i)=>Math.abs(v-pts[0][i])<8))){
+  function uniform(horizontal,k){let good=0;for(let i=0;i<32;i++){let t=(i+.5)/32,p=horizontal?pixel(data,t*W,k):pixel(data,k,t*H);if(p.every((v,j)=>Math.abs(v-pts[0][j])<10))good++;}return good>=31;}
+  while(x0<W*.22&&uniform(false,x0))x0++;
+  while(x1>W*.78&&uniform(false,x1-1))x1--;
+  while(y0<H*.22&&uniform(true,y0))y0++;
+  while(y1>H*.78&&uniform(true,y1-1))y1--;
+ }
+ const out=[];
+ for(const b of [{x:0,y:0,w:W,h:H},{x:x0,y:y0,w:x1-x0,h:y1-y0}]){
+  const a=b.w/(COLS+1.7),z=b.h/(ROWS+4.4);
+  if(Math.abs(a-z)/Math.max(a,z)>.045)continue;
+  for(const p of [a,z,(a+z)/2])for(const v of [.7,.8,.9]){
+   const rect={x:b.x+(b.w-p*COLS)/2,y:b.y+b.h-(ROWS+v)*p,w:COLS*p,h:ROWS*p};
+   if(customCropPlausible(data,rect,COLS,ROWS))out.push({rect,score:0,frame:true});
+  }
+ }return out;
+}
+function refineSkinGrid(data,prior){
+
+ const candidates=customGridGeometry(data,COLS,ROWS),N=ROWS*COLS;
+ let best=skinGridRank(data,prior);
+ const top=candidates[0]?.score||0,variants=[];
+ const framed=frameGridProposals(data);
+ if(!candidates.length&&!framed.length)return best?.band.bad===0?best.g:null;
+ for(const g of framed)g.score=top;
+ candidates.unshift(...framed);
+ if(prior&&N<=500){
+  const r=prior.rect,p=r.w/COLS,q=r.h/ROWS;
+  const centered={x:r.x,y:r.y+(r.h-p*ROWS)/2,w:r.w,h:p*ROWS};
+  candidates.unshift({rect:{...r},score:top},{rect:centered,score:top},{rect:{x:r.x+(r.w-q*COLS)/2,y:r.y,w:q*COLS,h:r.h},score:top});
+ }
+ // Test all plausible placements of the requested lattice, not just its
+ // strongest phase. Fractional shifts account for raised bevels and resampling.
+ for(const g of [...candidates.filter(g=>g.frame),...candidates.filter(g=>!g.frame).slice(0,6)]){
+  if(g.score<top-15)continue;const w=g.rect.w/COLS,h=g.rect.h/ROWS;
+  for(const dx of (g.frame?[0]:[0,.06,-.06,.13,-.13]))for(const dy of (g.frame?[0]:[0,.06,-.06,.13,-.13])){
+   const rect={...g.rect,x:g.rect.x+dx*w,y:g.rect.y+dy*h};
+   if(!customCropPlausible(data,rect,COLS,ROWS))continue;
+   const band=gridBandEvidence(data,rect);if(band.bad>0)continue;
+   const info=detectSkinInfo(data,rect,30),score=info.used>=2?info.ranked[0].score:.36;
+   const recognize=skinRecognizer(info),pw=rect.w/COLS,ph=rect.h/ROWS,samples=Math.min(36,N);let unknown=0;
+   for(let i=0;i<samples;i++){const k=Math.min(N-1,Math.floor((i+.42)*N/samples));if(recognize(data,rect.x+k%COLS*pw,rect.y+Math.floor(k/COLS)*ph,pw,ph).value==='?')unknown++;}
+   variants.push({rect,score:score*18+35*unknown/samples+(top-g.score)*.1,info,band});
+  }
+ }
+ variants.sort((a,b)=>a.score-b.score);
+ const chosen=[];
+ for(const g of variants){
+  if(chosen.length>=(N>1000?8:20))break;
+  // Keep genuinely different candidates rather than testing the same subpixel
+  // rounding repeatedly.
+  if(chosen.some(z=>Math.abs(z.rect.x-g.rect.x)<.7&&Math.abs(z.rect.y-g.rect.y)<.7&&Math.abs(z.rect.w-g.rect.w)<.8))continue;
+  chosen.push(g);
+  const cells=readCropCells(data,g.rect),checks=cropChecks(cells);
+  if(checks.unknown>N*.25||checks.violations>Math.max(3,checks.clues*.12)||checks.countMismatch>Math.max(3,N*.04))continue;
+  const ranked=skinGridRank(data,{rect:g.rect,cells,checks,cols:COLS,rows:ROWS});
+  const exact=q=>q&&q.checks.unknown===0&&q.checks.violations===0&&q.checks.countMismatch===0;
+  if(!best||best.band.bad>0||(exact(ranked.g)&&!exact(best.g))||(!exact(best.g)||exact(ranked.g))&&ranked.cost<best.cost-.001)best=ranked;
+  if(ranked.cost<2.5&&checks.unknown===0&&checks.violations===0&&checks.countMismatch===0)break;
+ }
+ // Refuse to accept crops with a missing row/column, even if their clues look
+ // plausible. Do not turn unknown pixels into covered cells automatically.
+ return best&&best.band.bad===0?best.g:null;
+}
+
 function detectGridForMode(data){
- if(mode!=="custom")return autoCrop(data);
+ if(mode!=="custom"){
+  const original=autoCrop(data),q=skinGridRank(data,original);
+  if(q&&q.band.bad===0&&q.g.checks.unknown===0&&q.g.checks.violations===0&&q.g.checks.countMismatch===0&&q.info.used>=2&&q.info.ranked[0].score<.27&&(q.info.skin||q.info.selected.startsWith("Classic")))return original;
+  return refineSkinGrid(data,original);
+ }
  if(!validCustomDimensions(COLS,ROWS)||!Number.isInteger(TOTAL_MINES)||TOTAL_MINES<0||TOTAL_MINES>COLS*ROWS)return null;
  let found=autoCropCustom(data,COLS,ROWS);
  if(!found&&COLS<=40&&ROWS<=40){found=autoCrop(data);if(found){found.cols=COLS;found.rows=ROWS;}}
+ if(COLS*ROWS<=5000){
+  const q=skinGridRank(data,found);
+  if(!(q&&q.g.checks.unknown===0&&q.g.checks.violations===0&&q.g.checks.countMismatch===0&&q.g.cells.some(c=>c.value==="M"))&&(!q||q.band.bad||q.g.checks.unknown||q.g.checks.violations||q.g.checks.countMismatch||q.info.used>=2&&q.info.ranked[0].score>.27))found=refineSkinGrid(data,found);
+ }
+ 
  if(!found||found.cols!==COLS||found.rows!==ROWS||!customCropPlausible(data,found.rect,COLS,ROWS))return null;
  return found;
 }
@@ -706,16 +819,31 @@ function trySmartUpdate(data,previous,pixels){
  for(const i of changed){const r=Math.floor(i/COLS),c=i%COLS;cells[i]=recognize(data,rect.x+c*w,rect.y+r*h,w,h);}
  if(theme==='dark'&&info.selected==='Classic')recoverCoveredCells(cells);
  if(!scanClean(cells))return null;
- const found={rect:{...rect},cells,cols:COLS,rows:ROWS,checks:cropChecks(cells),skinInfo:info};
+ const found={rect:{...rect},cells,cols:COLS,rows:ROWS,checks:cropChecks(cells),skinInfo:appearanceLabels(data,rect,info)};
  return {found,cache:buildScanCache(data,found,pixels,frame,hashes),smart:{changed:changed.length,total:ROWS*COLS}};
 }
+
+// Metadata can be ambiguous on small glyphs or very subtle phase offsets.
+// Preserve the classifier selection used by Smart Update and only improve the
+// displayed label when a nearby alignment supplies strong appearance evidence.
+function appearanceLabels(data,rect,info=detectSkinInfo(data,rect)){
+ const p=rect.w/COLS,q=rect.h/ROWS;
+ if(info.used>=2&&info.ranked[0].score<.25&&info.skin)return info;
+ let best=info;
+ if(p<30||!info.skin)for(const [dx,dy] of [[.06,0],[-.06,0],[0,.06],[0,-.06],[.10,.10],[-.10,-.10],[.10,-.10],[-.10,.10]]){
+  const r={...rect,x:rect.x+dx*p,y:rect.y+dy*q};if(!customCropPlausible(data,r,COLS,ROWS))continue;
+  const t=detectSkinInfo(data,r);if(t.used>=2&&t.ranked[0].score<best.ranked[0].score-.04)best=t;
+ }
+ return {...info,theme:best.theme,skin:best.ranked[0].score<=.42?best.skin:null};
+}
 function scanGrid(data,previous=null){
+
  const pixels=scanPixels(data),quick=trySmartUpdate(data,previous,pixels);if(quick)return quick;
- const found=detectGridForMode(data);if(found)found.skinInfo=detectSkinInfo(data,found.rect);return {found,cache:buildScanCache(data,found,pixels),smart:null};
+ const found=detectGridForMode(data);if(found)found.skinInfo=appearanceLabels(data,found.rect);return {found,cache:buildScanCache(data,found,pixels),smart:null};
 }
 // Keep image analysis off the main UI thread; cancellation is shared with the solver.
 function gridWorkerSource(){
- const functions=[pixel,hsv,avg,med,recognizeNeutralDigit,isBlueHighlight,highlightedBase,lightGlyphShape,classify,fitAxis,locateExpertGridCandidates,detectBoardTheme,classifyLight,skinFeature,skinDistance,skinProfiles,skinMatch,detectSkinInfo,skinRecognizer,readCropCells,cropChecks,lightFrameBounds,refineLightFrame,evaluateGridCandidates,autoCrop,validCustomDimensions,customCropPlausible,customGridGeometry,autoCropCustom,recoverCoveredCells,detectGridForMode,scanPixels,hashScanRegion,scanFrameFingerprint,scanCellFingerprints,scanClean,buildScanCache,trySmartUpdate,scanGrid];
+ const functions=[pixel,hsv,avg,med,recognizeNeutralDigit,isBlueHighlight,highlightedBase,lightGlyphShape,classify,fitAxis,locateExpertGridCandidates,detectBoardTheme,classifyLight,skinFeature,skinDistance,skinProfiles,skinMatch,detectSkinInfo,skinRecognizer,readCropCells,cropChecks,lightFrameBounds,refineLightFrame,evaluateGridCandidates,autoCrop,validCustomDimensions,customCropPlausible,customGridGeometry,autoCropCustom,recoverCoveredCells,gridBandEvidence,skinGridRank,frameGridProposals,refineSkinGrid,detectGridForMode,scanPixels,hashScanRegion,scanFrameFingerprint,scanCellFingerprints,scanClean,buildScanCache,trySmartUpdate,appearanceLabels,scanGrid];
  return "let mode,ROWS,COLS,TOTAL_MINES;\n"+functions.map(f=>f.toString()).join("\n")+"\nself.onmessage=e=>{try{({mode,ROWS,COLS,TOTAL_MINES}=e.data);self.postMessage(scanGrid(e.data.data,e.data.previous))}catch(err){self.postMessage({error:String(err.message||err)})}}";
 }
 function draw(){if(!raster)return;ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(src,0,0,preview.width,preview.height);if(!crop)return;ctx.save();ctx.scale(preview.width/raster.width,preview.height/raster.height);ctx.strokeStyle='rgba(99,166,218,.74)';ctx.lineWidth=Math.max(1,raster.width/1000);const skip=mode==="custom"?Math.max(1,Math.ceil(Math.max(ROWS,COLS)/40)):1;for(let r=0;r<=ROWS;r+=skip){let y=crop.y+r*crop.h/ROWS;ctx.beginPath();ctx.moveTo(crop.x,y);ctx.lineTo(crop.x+crop.w,y);ctx.stroke();}for(let c=0;c<=COLS;c+=skip){let x=crop.x+c*crop.w/COLS;ctx.beginPath();ctx.moveTo(x,crop.y);ctx.lineTo(x,crop.y+crop.h);ctx.stroke();}ctx.strokeStyle='#80b4e4';ctx.lineWidth=Math.max(3,raster.width/700);ctx.strokeRect(crop.x,crop.y,crop.w,crop.h);ctx.restore();}
@@ -842,7 +970,7 @@ function beginSolve(){if(loadingImage||picking||!state.length)return;invalidateP
  try{const workerSrc=solveMineProbabilities.toString()+'\nself.onmessage=e=>{try{self.postMessage({result:solveMineProbabilities(e.data.rows,e.data.totalMines)})}catch(err){self.postMessage({error:err.message})}}';let u=URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'}));worker=new Worker(u);URL.revokeObjectURL(u);worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(token!==serial)return;worker.terminate();worker=null;fallback();};worker.postMessage({rows,totalMines:mines});}catch{fallback();}
 }
 function recoverCoveredCells(cells){const zeros=cells.filter(x=>x.value==="0"&&Number.isFinite(x.coreBase)&&x.coreSpread<=24);const black=zeros.length>=4?med(zeros.map(x=>x.coreBase)):null;for(const v of cells){if(v.value!=="?"||!Number.isFinite(v.coreBase)||v.coreSpread>22||v.coreBase<35||v.coreBase>120)continue;if(v.bevel>=7||(black!==null&&v.coreBase>=black+10&&v.coreSpread<=16)){v.value="#";v.confidence="adaptive";}}return cells;}
-function run(preclassified,smart=null,appearance=null){if(loadingImage||picking||!crop||!raster)return;if(mode==='custom'&&!customSettings().ready){say(customConfigMessage(customSettings()));return;}invalidateProbability();if(!Array.isArray(preclassified))gridCache=null;scanInfo=smart;boardAppearance=appearance||detectSkinInfo(raster,crop);state=Array.isArray(preclassified)?preclassified:readCropCells(raster,crop);const n=state.filter(x=>x.value==="?").length;if(n){render();say(n+' unknown cells. Review before solving.');}else beginSolve();}
+function run(preclassified,smart=null,appearance=null){if(loadingImage||picking||!crop||!raster)return;if(mode==='custom'&&!customSettings().ready){say(customConfigMessage(customSettings()));return;}invalidateProbability();if(!Array.isArray(preclassified))gridCache=null;scanInfo=smart;boardAppearance=appearance||appearanceLabels(raster,crop);state=Array.isArray(preclassified)?preclassified:readCropCells(raster,crop);const n=state.filter(x=>x.value==="?").length;if(n){render();say(n+' unknown cells. Review before solving.');}else beginSolve();}
 function detectAndRecognize(options={}){
  if(loadingImage||!raster)return;const source=raster,previous=options.forceFull?null:gridCache;picking=0;first=null;invalidateProbability();const token=serial;state=[];crop=null;scanInfo=null;boardAppearance=null;
  if(mode==='custom'){const cfg=customSettings();COLS=cfg.cols||0;ROWS=cfg.rows||0;TOTAL_MINES=cfg.mines;if(!cfg.ready){gridCache=null;draw();render();say(customConfigMessage(cfg));return;}rememberCustomSettings(cfg);}
