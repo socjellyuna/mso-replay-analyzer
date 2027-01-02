@@ -6,6 +6,21 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original V1–V20.1 version numbers are preserved. Historical release dates are omitted where they have not been verified.
 
+## [V22] - 2027-01-02
+
+### Added
+
+- Advisory recognition-confidence hints for borderline digit, empty-cell, covered-cell, skin-template and adaptive recognition results.
+- Cell-level validation for clue bounds, overlapping clue constraints and the total mine budget.
+- Guided review with previous/next navigation, source-cell highlighting and direct correction controls.
+
+### Changed
+
+- Block solving when a definite local or mine-budget conflict is present, while keeping advisory confidence hints non-blocking.
+- Report exact-solver contradictions that cannot be localized without attributing blame to a specific cell.
+- Keep the V21 palette, existing manual editing, all board modes and the Risk Map probability colours.
+- Preserve recognition labels, the exact probability engine and Decision Engine.
+
 ## [V21] - 2027-01-02
 
 ### Added

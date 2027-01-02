@@ -94,6 +94,22 @@ button.primary:hover:not(:disabled),.file:hover,#pasteImage:hover,.difficulty bu
 .decisionLine strong,.customSettings .detectedSize{color:#346d9b}
 @media(max-width:600px){header{margin-bottom:12px}.panel{border-radius:12px}.panel,.customSettings,.difficulty{background:rgba(248,251,255,.93)}}
 
+/* V22: advisory recognition checks, hard conflicts and review navigation. */
+.validationBar{display:flex;flex-direction:column;gap:5px;margin:0 0 9px;padding:8px 10px;border:1px solid #cddde9;border-radius:8px;background:rgba(234,241,249,.82);font-size:12px;color:var(--muted)}
+.validationBar[hidden],.validationBar [hidden],#reviewApply[hidden]{display:none}
+.validationLine{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.validationSummary{font-weight:600;color:var(--ink)}
+.validationActions{display:flex;gap:5px;align-items:center;margin-left:auto}
+.validationActions button{padding:4px 8px;font-size:12px}
+.reviewFix{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.reviewFix select,.reviewFix button{font-size:12px;padding:5px 8px}.reviewFix select{max-width:100%}
+.validationBar.attention{background:#fbf5e7;border-color:#d8c6a0}
+.validationBar.invalid{background:#fbe9ed;border-color:#d9a8b3}
+#validationMessage{color:#914252;overflow-wrap:anywhere}
+#reviewDetail{overflow-wrap:anywhere;color:#314d66}
+.cell.v22-weak{box-shadow:inset 0 0 0 1.5px #b78b38}
+.cell.v22-conflict{box-shadow:inset 0 0 0 2px #bf435c;background-image:linear-gradient(135deg,rgba(235,145,163,.22),transparent 75%)}
+.cell.v22-selected{outline:2px solid #6752a4;outline-offset:-2px;z-index:2}
+@media(max-width:600px){.validationBar{padding:7px 8px}.validationActions button{padding:5px 9px}}
 </style>
 </head>
 <body><main>
@@ -102,7 +118,7 @@ button.primary:hover:not(:disabled),.file:hover,#pasteImage:hover,.difficulty bu
 <div class="layout">
 <section class="panel"><h2>Source</h2><div class="bar"><label class="file" for="imageInput">Upload</label><input id="imageInput" type="file" accept="image/*"><button id="pasteImage" type="button">Paste</button><button id="auto" title="Find the grid and run a full scan" disabled>Auto Grid</button><button id="calibrate" title="Align the grid using two corners" disabled>Align</button><button class="primary" id="recognize" title="Scan the current grid" disabled>Scan</button><button id="clearImage" type="button" title="Clear image and analysis" disabled>Clear</button></div>
 <div id="pasteTarget" class="pasteTarget" contenteditable="true" role="textbox" aria-label="Paste image from clipboard" data-placeholder="Hold here → Paste" inputmode="none" spellcheck="false" hidden></div><div class="canvasBox"><canvas id="preview" width="800" height="100"></canvas></div><div id="status" class="status" role="status" hidden></div></section>
-<section class="panel"><div class="resultHead"><h2 id="resultHeading">Board State</h2><div class="bar"><button id="solve" disabled>Solve</button><button id="view" disabled>Risk Map</button></div></div><div class="boardMeta" aria-live="polite"><span>Theme: <strong id="boardTheme">-</strong></span><span>Skin: <strong id="boardSkin">-</strong></span></div><div class="stats"><div class="stat"><span>Closed</span><strong id="covered">—</strong></div><div class="stat"><span>Flags</span><strong id="flags">—</strong></div><div class="stat"><span>Mines Left</span><strong id="minecount">—</strong></div><div class="stat"><span>Review</span><strong id="unknown">—</strong></div></div><div id="customZoom" class="customZoom" hidden><button type="button" id="zoomOut" aria-label="Zoom out">−</button><output id="zoomLabel">100%</output><button type="button" id="zoomIn" aria-label="Zoom in">+</button><button type="button" id="zoomFit">Fit</button></div><div class="boardWrap" id="boardWrap"><div class="board" id="board"></div></div><div class="summary" id="summary" hidden><span><strong id="safeCount">0</strong> safe</span><span><strong class="mine" id="sureMineCount">0</strong> confirmed mines</span><span>Min Risk: <strong id="lowest">—</strong></span></div><div id="decisionLine" class="decisionLine" hidden><button id="decisionBtn">Best Move</button><strong id="decisionPick" hidden></strong><span id="decisionDetail" class="detail" hidden></span></div>
+<section class="panel"><div class="resultHead"><h2 id="resultHeading">Board State</h2><div class="bar"><button id="solve" disabled>Solve</button><button id="view" disabled>Risk Map</button></div></div><div class="boardMeta" aria-live="polite"><span>Theme: <strong id="boardTheme">-</strong></span><span>Skin: <strong id="boardSkin">-</strong></span></div><div class="stats"><div class="stat"><span>Closed</span><strong id="covered">—</strong></div><div class="stat"><span>Flags</span><strong id="flags">—</strong></div><div class="stat"><span>Mines Left</span><strong id="minecount">—</strong></div><div class="stat"><span>Review</span><strong id="unknown">—</strong></div></div><div id="validationBar" class="validationBar" hidden><div class="validationLine"><span id="validationSummary" class="validationSummary" role="status"></span><div class="validationActions"><button id="reviewPrev" type="button" hidden>Prev</button><button id="reviewNext" type="button" hidden>Review</button></div></div><div id="validationMessage" aria-live="polite" hidden></div><div id="reviewDetail" aria-live="polite" hidden></div><div id="reviewFix" class="reviewFix" hidden><label for="reviewValue">Correct:</label><select id="reviewValue"><option value="?">Unknown (?)</option><option value="#">Closed (#)</option><option value="F">Flag (F)</option><option value="M">Revealed Mine (M)</option><option value="0">Empty (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="reviewApply" type="button" title="Apply selected value to the cell under review">Apply</button></div></div><div id="customZoom" class="customZoom" hidden><button type="button" id="zoomOut" aria-label="Zoom out">−</button><output id="zoomLabel">100%</output><button type="button" id="zoomIn" aria-label="Zoom in">+</button><button type="button" id="zoomFit">Fit</button></div><div class="boardWrap" id="boardWrap"><div class="board" id="board"></div></div><div class="summary" id="summary" hidden><span><strong id="safeCount">0</strong> safe</span><span><strong class="mine" id="sureMineCount">0</strong> confirmed mines</span><span>Min Risk: <strong id="lowest">—</strong></span></div><div id="decisionLine" class="decisionLine" hidden><button id="decisionBtn">Best Move</button><strong id="decisionPick" hidden></strong><span id="decisionDetail" class="detail" hidden></span></div>
 <div class="bar"><span>Edit:</span><select id="edit"><option value="?">Unknown (?)</option><option value="#">Closed (#)</option><option value="F">Flag (F)</option><option value="M">Revealed Mine (M)</option><option value="0">Empty (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="bulkCovered" title="Set all unknown cells to closed" hidden>? → Closed</button><button id="copy" disabled>Copy JSON</button><button id="save" disabled>Save JSON</button></div></section></div>
 
 </main>
@@ -113,6 +129,7 @@ let mode="exp",ROWS=16,COLS=30,TOTAL_MINES=99,customTile=23;
 const $=id=>document.getElementById(id);
 const preview=$("preview"), ctx=preview.getContext("2d"), src=document.createElement("canvas"), sc=src.getContext("2d",{willReadFrequently:true});
 let boardAppearance=null;
+let validationCache=null,renderedValidation=null,reviewSelected=-1,solverValidationMessage='';
 let raster=null, crop=null, state=[], picking=0, first=null, imageName="";
 let result=null,showProb=false,solving=false,worker=null,gridWorker=null,serial=0;
 let gridCache=null,scanInfo=null,renderedState=null,renderedResult=null,renderedDecision=null,renderedShape="";
@@ -256,14 +273,14 @@ function classify(data,x,y,w,h){
  if(highlightedBase(tinted/n,bevel)&&flagRed/n<.012&&white/n<.04)return {value:'#',confidence:'high',...features};
  let best=1;for(let k=2;k<=6;k++)if(counts[k]>counts[best])best=k;
  const colored=counts.reduce((a,b)=>a+b,0);
- if(counts[best]>=Math.max(7,n*.025)&&counts[best]>=colored*.55){if(bevel>24&&best===3)return {value:'?',confidence:'low',...features};return {value:String(best),confidence:'medium',...features};}
+ if(counts[best]>=Math.max(7,n*.025)&&counts[best]>=colored*.55){if(bevel>24&&best===3)return {value:'?',confidence:'low',...features};return {value:String(best),confidence:'medium',reviewHint:counts[best]<Math.max(12,n*.045)||counts[best]<colored*.68?'Weak digit colour evidence':null,...features};}
  if(neutralBright/n>.045){const d=recognizeNeutralDigit(data,x,y,w,h,"dark");if(d)return {value:d,confidence:"high",...features};}
  // A raised, uniform grey tile is covered even when its bevel contains bright or dark pixels. Test the core before rejecting neutral border contrast.
  const plainCore=coreSpread<=24&&coreBase>=35&&coreBase<=120;
- if(plainCore&&(bevel>=6||(coreBase>=66&&coreSpread<=16))&&colored<=n*.12)return {value:'#',confidence:bevel>=6?'high':'medium',...features};
+ if(plainCore&&(bevel>=6||(coreBase>=66&&coreSpread<=16))&&colored<=n*.12)return {value:'#',confidence:bevel>=6?'high':'medium',reviewHint:bevel<6?'Weak raised-cell edge':null,...features};
  if(colored>n*.016||neutralBright>n*.045||darkGlyph>n*.09)return {value:'?',confidence:'low',...features};
- if(plainCore&&(bevel>10||base>67))return {value:'#',confidence:'medium',...features};
- if(base<68&&bevel<10&&coreSpread<24)return {value:'0',confidence:'medium',...features};
+ if(plainCore&&(bevel>10||base>67))return {value:'#',confidence:'medium',reviewHint:'Fallback covered-cell estimate',...features};
+ if(base<68&&bevel<10&&coreSpread<24)return {value:'0',confidence:'medium',reviewHint:coreSpread>=19||base>=65||bevel>=8?'Weak empty-cell evidence':null,...features};
  return {value:'?',confidence:'low',...features};
 }
 // Fit likely dark grid lines near the expected screenshot layout. Manual corner calibration remains available.
@@ -343,7 +360,7 @@ function classifyLight(data,x,y,w,h){
  }
  const base=med(inner),coreBase=med(core),coreSpread=core[Math.floor(core.length*.90)]-core[Math.floor(core.length*.10)],bevel=(avg(top)+avg(left)-avg(bottom)-avg(right))/2;
  const features={base,coreBase,coreSpread,bevel,theme:"light"};
- const label=(value,confidence)=>({value,confidence,...features});
+ const label=(value,confidence,reviewHint=null)=>({value,confidence,reviewHint,...features});
  const red=counts[3]+counts[5],colored=counts.reduce((a,b)=>a+b,0);
  // Flags contain a red upper pennant and a near-black lower pole/base.
  if(red/n>.012&&red/n<.32&&redUpper/n>.009&&blackLower/n>.016&&black/n>.024)return label("F","high");
@@ -363,7 +380,7 @@ function classifyLight(data,x,y,w,h){
  if(counts[best]>=Math.max(5,n*.02)&&counts[best]>=colored*.53&&black/n<.07){
    // A red symbol on a raised tile may be a flag or revealed mine; don't guess.
    if((best===3||best===5)&&black/n>.018)return label("?","low");
-   return label(String(best),"medium");
+   return label(String(best),"medium",counts[best]<Math.max(12,n*.045)||counts[best]<colored*.65?"Weak digit colour evidence":null);
  }
  if(black/n>.045||neutralGray/n>.065){const d=recognizeNeutralDigit(data,x,y,w,h,"light");if(d)return label(d,"high");}
  const plain=coreBase>=153&&coreBase<=230&&coreSpread<=25,lit=brightEdge/Math.max(1,edgeN);
@@ -372,7 +389,7 @@ function classifyLight(data,x,y,w,h){
  const smallRaised=Math.min(w,h)<18&&coreBase>=153&&coreBase<=230&&coreSpread<=34&&bevel>45&&lit>.20;
  if((plain||smallRaised)&&colored/n<.025&&black/n<.025){
    if(lit>.18||(bevel>16&&lit>.075))return label("#","high");
-   if(neutralGray/n<.12&&lit<.075&&coreSpread<=15)return label("0","medium");
+   if(neutralGray/n<.12&&lit<.075&&coreSpread<=15)return label("0","medium",lit>.055||coreSpread>12?"Weak empty-cell evidence":null);
  }
  // Preserve ambiguity for rare black/gray digits, mines revealed after loss, and bad crops.
  return label("?","low");
@@ -438,11 +455,11 @@ function skinRecognizer(info){
   const f=skinFeature(data,x,y,w,h);
   const mine=skinMatch(f,mines).best;
   const scored=skinMatch(f,ps),m=scored.best,second=scored.second;
-  if(mine&&mine.d<.37&&(!m||m.value==='M'||mine.d+.13<m.d))return {...old,value:'M',confidence:'high'};
+  if(mine&&mine.d<.37&&(!m||m.value==='M'||mine.d+.13<m.d))return {...old,value:'M',confidence:'high',reviewHint:null};
   if(isClassic)return old;
   if(!m||m.d>.73||(second&&second.d-m.d<.055)){if(old.value==='#'&&old.bevel>=25)return old;return {...old,value:'?',confidence:'low'};}
   if(m.value==='M'&&mine.d>.73)return {...old,value:'?',confidence:'low'};
-  return {...old,value:m.value,confidence:'skin'};
+  return {...old,value:m.value,confidence:'skin',reviewHint:m.d>.55||(second&&second.d-m.d<.095)?'Borderline skin-template match':null};
  };
 }
 
@@ -894,7 +911,7 @@ function gridWorkerSource(){
  const functions=[pixel,hsv,avg,med,recognizeNeutralDigit,isBlueHighlight,highlightedBase,lightGlyphShape,classify,fitAxis,locateExpertGridCandidates,detectBoardTheme,classifyLight,skinFeature,skinDistance,skinProfiles,skinMatch,detectSkinInfo,skinRecognizer,readCropCells,cropChecks,lightFrameBounds,refineLightFrame,evaluateGridCandidates,autoCrop,validCustomDimensions,customCropPlausible,customGridGeometry,autoCropCustom,recoverCoveredCells,gridBandEvidence,skinGridRank,frameGridProposals,refineSkinGrid,detectGridForMode,scanPixels,hashScanRegion,scanFrameFingerprint,scanCellFingerprints,scanClean,buildScanCache,trySmartUpdate,appearanceLabels,scanGrid];
  return "let mode,ROWS,COLS,TOTAL_MINES;\n"+functions.map(f=>f.toString()).join("\n")+"\nself.onmessage=e=>{try{({mode,ROWS,COLS,TOTAL_MINES}=e.data);self.postMessage(scanGrid(e.data.data,e.data.previous))}catch(err){self.postMessage({error:String(err.message||err)})}}";
 }
-function draw(){if(!raster)return;ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(src,0,0,preview.width,preview.height);if(!crop)return;ctx.save();ctx.scale(preview.width/raster.width,preview.height/raster.height);ctx.strokeStyle='rgba(99,166,218,.74)';ctx.lineWidth=Math.max(1,raster.width/1000);const skip=mode==="custom"?Math.max(1,Math.ceil(Math.max(ROWS,COLS)/40)):1;for(let r=0;r<=ROWS;r+=skip){let y=crop.y+r*crop.h/ROWS;ctx.beginPath();ctx.moveTo(crop.x,y);ctx.lineTo(crop.x+crop.w,y);ctx.stroke();}for(let c=0;c<=COLS;c+=skip){let x=crop.x+c*crop.w/COLS;ctx.beginPath();ctx.moveTo(x,crop.y);ctx.lineTo(x,crop.y+crop.h);ctx.stroke();}ctx.strokeStyle='#80b4e4';ctx.lineWidth=Math.max(3,raster.width/700);ctx.strokeRect(crop.x,crop.y,crop.w,crop.h);ctx.restore();}
+function draw(){if(!raster)return;ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(src,0,0,preview.width,preview.height);if(!crop)return;ctx.save();ctx.scale(preview.width/raster.width,preview.height/raster.height);ctx.strokeStyle='rgba(99,166,218,.74)';ctx.lineWidth=Math.max(1,raster.width/1000);const skip=mode==="custom"?Math.max(1,Math.ceil(Math.max(ROWS,COLS)/40)):1;for(let r=0;r<=ROWS;r+=skip){let y=crop.y+r*crop.h/ROWS;ctx.beginPath();ctx.moveTo(crop.x,y);ctx.lineTo(crop.x+crop.w,y);ctx.stroke();}for(let c=0;c<=COLS;c+=skip){let x=crop.x+c*crop.w/COLS;ctx.beginPath();ctx.moveTo(x,crop.y);ctx.lineTo(x,crop.y+crop.h);ctx.stroke();}ctx.strokeStyle='#80b4e4';ctx.lineWidth=Math.max(3,raster.width/700);ctx.strokeRect(crop.x,crop.y,crop.w,crop.h);if(!showProb&&reviewSelected>=0&&reviewSelected<ROWS*COLS){const w=crop.w/COLS,h=crop.h/ROWS;ctx.strokeStyle='#8259c3';ctx.lineWidth=Math.max(2,Math.min(w,h)*.12);ctx.strokeRect(crop.x+(reviewSelected%COLS)*w,crop.y+Math.floor(reviewSelected/COLS)*h,w,h);}ctx.restore();}
 function formatJSON(){return JSON.stringify({image:imageName,theme:boardAppearance?.theme||null,skin:boardAppearance?.skin||null,width:COLS,height:ROWS,total_mines:TOTAL_MINES,flag_count:state.filter(x=>x.value==='F').length,unknown_count:state.filter(x=>x.value==='?').length,rows:Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(c=>c.value))},null,2);}
 // Retrospective analysis of a static, authorized replay position. Uses exact
 // conditional model counts for two-step metrics and an exact small-endgame DP.
@@ -990,30 +1007,98 @@ function customInputChanged(dimension){
  if(dimension||(!crop&&raster)){if(raster)detectAndRecognize();else{COLS=cfg.cols;ROWS=cfg.rows;invalidateProbability();render();say('');}return;}
  invalidateProbability();render();if(state.length){if(state.some(x=>x.value==='?'))say('Review unknown cells (?) before solving.');else beginSolve();}else say('');
 }
+function validateRecognition(cells,rows,cols,totalMines){
+ const result={shapeError:false,invalidBudget:false,budgetMessage:'',revealed:0,revealedCells:[],unknown:[],weak:[],conflicts:new Map(),issues:[],hard:false};
+ if(!cells.length)return result;
+ if(!Number.isInteger(rows)||!Number.isInteger(cols)||rows<1||cols<1||cells.length!==rows*cols){result.shapeError=true;result.hard=true;return result;}
+ const N=cells.length,values=cells.map(c=>String(c.value)),known=v=>v==='F'||v==='M',hidden=v=>v==='#'||v==='?',coord=i=>'R'+(Math.floor(i/cols)+1)+' C'+(i%cols+1);
+ const flags=values.filter(known).length,remaining=totalMines-flags,covered=values.filter(hidden).length,budgetValid=Number.isInteger(totalMines)&&totalMines>=0&&totalMines<=N;
+ result.revealedCells=values.flatMap((v,i)=>v==='M'?[i]:[]);result.revealed=result.revealedCells.length;
+ result.invalidBudget=budgetValid&&(remaining<0||remaining>covered);
+ if(result.invalidBudget)result.budgetMessage=remaining<0?'Mine count mismatch: '+flags+' marked/revealed mines exceed total '+totalMines+'. Check flags or Total mines.':'Mine count mismatch: '+remaining+' mines left, but only '+covered+' unresolved cells. Check cells or Total mines.';
+ const constraints=new Map();
+ function conflict(i,message){let info=result.conflicts.get(i);if(!info){info=[message];result.conflicts.set(i,info);}else if(info.length<3&&!info.includes(message))info.push(message);}
+ for(let i=0;i<N;i++){
+  const cell=cells[i],v=values[i];
+  if(v==='?')result.unknown.push(i);
+  else if(v!=='M'&&cell.confidence!=='manual'&&(cell.reviewHint||cell.confidence==='adaptive'||cell.confidence==='low'))result.weak.push(i);
+  if(!/^[0-8]$/.test(v))continue;
+  let marked=0;const vars=[],r=Math.floor(i/cols),c=i%cols;
+  for(let y=Math.max(0,r-1);y<=Math.min(rows-1,r+1);y++)for(let x=Math.max(0,c-1);x<=Math.min(cols-1,c+1);x++){
+   const j=y*cols+x;if(j===i)continue;if(known(values[j]))marked++;else if(hidden(values[j]))vars.push(j);
+  }
+  const need=+v-marked;
+  if(need<0){conflict(i,'Clue '+v+' has '+marked+' marked mines nearby; at least '+(marked-v)+' must be wrong.');continue;}
+  if(need>vars.length){conflict(i,'Clue '+v+' needs '+need+' more mines, but has only '+vars.length+' unresolved neighbours.');continue;}
+  if(budgetValid&&!result.invalidBudget&&(need>remaining||remaining-need>covered-vars.length))conflict(i,'Clue '+v+' conflicts with the total mine budget. Check the clue, flags and Total mines.');
+  if(vars.length)constraints.set(i,{vars,need});
+ }
+ // Any two overlapping clue constraints must agree on the possible count in their shared cells.
+ // Bounded to nearby clues, so even a 100x100 board remains linear in cell count.
+ for(const [i,a] of constraints){const r=Math.floor(i/cols),c=i%cols;
+  for(let y=Math.max(0,r-2);y<=Math.min(rows-1,r+2);y++)for(let x=Math.max(0,c-2);x<=Math.min(cols-1,c+2);x++){
+   const j=y*cols+x;if(j<=i)continue;const b=constraints.get(j);if(!b)continue;
+   let common=0;for(const k of a.vars)if(b.vars.includes(k))common++;if(!common)continue;
+   const min=Math.max(0,a.need-(a.vars.length-common),b.need-(b.vars.length-common)),max=Math.min(common,a.need,b.need);
+   if(min>max){conflict(i,'Overlapping clues disagree with '+coord(j)+'. Check both clues and their neighbours.');conflict(j,'Overlapping clues disagree with '+coord(i)+'. Check both clues and their neighbours.');}
+  }
+ }
+ result.hard=result.shapeError||result.invalidBudget||result.revealed>0||result.conflicts.size>0;
+ const selected=new Set();
+ for(const [i,reasons] of [...result.conflicts].sort((a,b)=>a[0]-b[0])){result.issues.push({i,kind:'conflict',reason:reasons.join(' ')});selected.add(i);}
+ for(const i of result.revealedCells)if(!selected.has(i)){result.issues.push({i,kind:'revealed',reason:'Recognized a revealed mine. Use an earlier replay frame, or correct this cell if misread.'});selected.add(i);}
+ for(const i of result.unknown){if(!selected.has(i)){result.issues.push({i,kind:'unknown',reason:'Unidentified cell. Compare with the source image.'});selected.add(i);}}
+ for(const i of result.weak){if(!selected.has(i))result.issues.push({i,kind:'weak',reason:cells[i].reviewHint||(cells[i].confidence==='adaptive'?'Recovered covered-cell estimate':'Low-confidence recognition')+'. Check against the source image.'});}
+ return result;
+}
+function currentValidation(){const key=ROWS+':'+COLS+':'+TOTAL_MINES;if(validationCache?.state===state&&validationCache.key===key&&validationCache.appearance===boardAppearance)return validationCache.report;
+ const previous=reviewSelected;reviewSelected=-1;const report=validateRecognition(state,ROWS,COLS,TOTAL_MINES);validationCache={state,key,appearance:boardAppearance,report};if(previous!==-1&&raster)draw();return report;
+}
+function updateValidationPanel(report){
+ const bar=$("validationBar"),issues=report.issues,selected=issues.findIndex(x=>x.i===reviewSelected),active=selected>=0&&!showProb;
+ bar.hidden=!state.length;bar.className='validationBar'+(report.hard||solverValidationMessage?' invalid':issues.length?' attention':'');
+ const parts=[];if(report.conflicts.size)parts.push(report.conflicts.size+' conflicts');if(report.revealed)parts.push(report.revealed+' revealed');if(report.unknown.length)parts.push(report.unknown.length+' unknown');if(report.weak.length)parts.push(report.weak.length+' low confidence');
+ $("validationSummary").textContent=parts.length?parts.join(' · '):report.hard||solverValidationMessage?'Validation: checks failed':'Validation: no local conflicts';
+ const messages=[];if(report.shapeError)messages.push('Cell count does not match dimensions. Rescan or Align.');if(report.revealed)messages.push('Revealed mines: use an earlier replay frame.');if(report.budgetMessage)messages.push(report.budgetMessage);if(solverValidationMessage&&!report.hard)messages.push(solverValidationMessage);
+ $("validationMessage").textContent=messages.join(' ');$("validationMessage").hidden=!messages.length;
+ $("reviewPrev").hidden=!active||issues.length<2;$("reviewNext").hidden=!issues.length;$("reviewNext").textContent=active?'Next':'Review';$("reviewNext").title=issues.length+' flagged cells to review';
+ $("reviewDetail").hidden=!active;$("reviewFix").hidden=!active;$("reviewApply").hidden=!active;$("reviewApply").disabled=loadingImage||picking||!active;
+ if(active){const x=issues[selected];$("reviewDetail").textContent=(selected+1)+'/'+issues.length+' · R'+(Math.floor(x.i/COLS)+1)+' C'+(x.i%COLS+1)+' · '+x.reason;}else $("reviewDetail").textContent='';
+}
+function navigateReview(direction){if(loadingImage||picking)return;const report=currentValidation(),issues=report.issues;if(!issues.length)return;
+ const old=reviewSelected,at=issues.findIndex(x=>x.i===old);reviewSelected=issues[at<0?(direction<0?issues.length-1:0):(at+direction+issues.length)%issues.length].i;
+ const board=$("board");board.querySelector?.('.v22-selected')?.classList.remove('v22-selected');showProb=false;$("edit").value=state[reviewSelected].value;$("reviewValue").value=state[reviewSelected].value;render();
+ const target=board.querySelector?.('[data-index="'+reviewSelected+'"]');target?.classList.add('v22-selected');
+ // Scroll the board viewport, not the entire page: keep the correction controls accessible on phones.
+ const wrap=$("boardWrap");if(target?.getBoundingClientRect&&wrap.getBoundingClientRect){const t=target.getBoundingClientRect(),w=wrap.getBoundingClientRect();if(t.left<w.left)wrap.scrollLeft-=w.left-t.left;else if(t.right>w.right)wrap.scrollLeft+=t.right-w.right;if(t.top<w.top)wrap.scrollTop-=w.top-t.top;else if(t.bottom>w.bottom)wrap.scrollTop+=t.bottom-w.bottom;}target?.focus?.({preventScroll:true});draw();
+}
+function editRecognizedCell(i,value=$("edit").value){if(loadingImage||picking||showProb||!Number.isInteger(i)||i<0||i>=state.length||!(/^[0-8]$/.test(value)||['#','?','F','M'].includes(value)))return;invalidateProbability();gridCache=null;scanInfo=null;state=state.slice();state[i]={value,confidence:'manual'};render();const report=currentValidation();say(recognitionError()||(report.unknown.length?'Review '+report.unknown.length+' unknown cells (?)':'Cell edited. Click Solve.'));}
+
 function invalidateDecision(){decisionSerial++;if(decisionWorker){decisionWorker.terminate();decisionWorker=null;}decisionResult=null;analyzing=false;}
-function invalidateProbability(){serial++;if(gridWorker){gridWorker.terminate();gridWorker=null;}if(worker){worker.terminate();worker=null;}invalidateDecision();result=null;showProb=false;solving=false;}
-function render(){updateBoardLayout();const board=$("board"),choice=decisionResult?.ranked?.[0],displayResult=showProb?result:null,displayDecision=showProb?decisionResult:null,shape=mode+":"+ROWS+":"+COLS;
- if(renderedState!==state||renderedResult!==displayResult||renderedDecision!==displayDecision||renderedShape!==shape){renderedState=state;renderedResult=displayResult;renderedDecision=displayDecision;renderedShape=shape;board.replaceChildren();const fragment=document.createDocumentFragment();const decisions=new Map((displayDecision?.ranked||[]).map(d=>[d.i,d])),pairs=new Set((displayDecision?.pairs||[]).flat());
+function invalidateProbability(){solverValidationMessage='';serial++;if(gridWorker){gridWorker.terminate();gridWorker=null;}if(worker){worker.terminate();worker=null;}invalidateDecision();result=null;showProb=false;solving=false;}
+function render(){updateBoardLayout();const validation=currentValidation(),weakSet=new Set(validation.weak);updateValidationPanel(validation);const board=$("board"),choice=decisionResult?.ranked?.[0],displayResult=showProb?result:null,displayDecision=showProb?decisionResult:null,shape=mode+":"+ROWS+":"+COLS;
+ if(renderedState!==state||renderedResult!==displayResult||renderedDecision!==displayDecision||renderedShape!==shape||renderedValidation!==validation){renderedValidation=validation;renderedState=state;renderedResult=displayResult;renderedDecision=displayDecision;renderedShape=shape;board.replaceChildren();const fragment=document.createDocumentFragment();const decisions=new Map((displayDecision?.ranked||[]).map(d=>[d.i,d])),pairs=new Set((displayDecision?.pairs||[]).flat());
  for(let i=0;i<state.length;i++){let v=state[i].value,el=document.createElement('button'),p=showProb&&v==='#'?result?.probabilities[i]:null;el.className='cell '+(v==='#'?'closed':v==='0'?'zero':v==='F'?'flag':v==='M'?'revealed':v==='?'?'unknown':'n'+v);el.textContent=v==='#'?'·':v==='0'?'':v==='F'?'F':v;el.title='Row '+(Math.floor(i/COLS)+1)+', column '+(i%COLS+1)+' · '+v+' · '+state[i].confidence;
  if(p){el.textContent=p.exact===100?"":p.label;el.className+=' prob';if(p.exact===0)el.className+=' p-safe';else if(p.exact===100)el.className+=' p-mine';else{el.className+=' p-risk';let hue=Math.round(145*(1-p.percent/100));el.style.backgroundColor='hsl('+hue+' 44% 83%)';}el.title+=' · Mine: '+p.percent+'%'+(p.exact===null?'':' (certain)');const d=decisions.get(i);if(d){el.title+=' · Safety '+d.safety.toFixed(2)+'% · Progress '+d.progress.toFixed(2)+'% · Secondary '+d.secondary.toFixed(2)+'% · Opening '+d.opening.toFixed(2)+'%';if(d.win!==null)el.title+=' · Win '+d.win.toFixed(2)+'%';}if(pairs.has(i))el.title+=' · Unavoidable 50/50';if(choice?.i===i)el.className+=' p-choice';}
- el.setAttribute('data-index',String(i));fragment.append(el);}board.append(fragment);}
+ if(!showProb){if(validation.conflicts.has(i)){el.className+=' v22-conflict';el.title+=' · '+validation.conflicts.get(i).join(' ');}else if(weakSet.has(i)){el.className+=' v22-weak';el.title+=' · '+(state[i].reviewHint||'Low-confidence recognition');}if(reviewSelected===i)el.className+=' v22-selected';}el.setAttribute('data-index',String(i));fragment.append(el);}board.append(fragment);}
  const appearance=state.length?boardAppearance:null;$("boardTheme").textContent=appearance?.theme?appearance.theme[0].toUpperCase()+appearance.theme.slice(1):"-";$("boardSkin").textContent=appearance?.skin||"-";
  let flag=state.filter(x=>x.value==='F').length,unknown=state.filter(x=>x.value==='?').length;$("flags").textContent=state.length?flag:"—";$("covered").textContent=state.length?state.filter(x=>x.value==='#').length:"—";$("unknown").textContent=state.length?unknown:"—";$("minecount").textContent=state.length&&validMineTotal()?TOTAL_MINES-flag:"—";$("save").disabled=!state.length;$("copy").disabled=!state.length;
- $("bulkCovered").hidden=!unknown||solving;$("solve").disabled=!state.length||unknown>0||state.some(c=>c.value==="M")||solving||!validMineTotal();$("solve").textContent=solving?'Solving…':result?'Recalc':'Solve';$("view").disabled=!result;$("view").textContent=showProb?'Board View':'Risk Map';$("resultHeading").textContent=showProb?'Mine Risk (%)':'Board State';$("summary").hidden=!result;
+ $("bulkCovered").hidden=!unknown||solving;$("solve").disabled=!state.length||unknown>0||validation.hard||solving||!validMineTotal();$("solve").textContent=solving?'Solving…':result?'Recalc':'Solve';$("view").disabled=!result;$("view").textContent=showProb?'Board View':'Risk Map';$("resultHeading").textContent=showProb?'Mine Risk (%)':'Board State';$("summary").hidden=!result;
  if(result){$("safeCount").textContent=result.safe;$("sureMineCount").textContent=result.certainMines;$("lowest").textContent=result.lowest===null?'—':(result.safe?'0%':result.lowest<.005?'<0.01%':result.lowest>=99.995?'>99.99%':result.lowest.toFixed(2)+'%');}else{$("safeCount").textContent="0";$("sureMineCount").textContent="0";$("lowest").textContent="—";}
  const eligible=!!result&&!result.safe&&result.lowest!==null;$("decisionLine").hidden=!eligible;$("decisionBtn").disabled=analyzing||solving||!eligible;$("decisionBtn").textContent=analyzing?"Analyzing…":decisionResult?"Reanalyze":"Best Move";$("decisionPick").hidden=!choice;$("decisionDetail").hidden=!choice;if(!choice){$("decisionPick").textContent="";$("decisionDetail").textContent="";$("decisionLine").title="";}if(choice){$("decisionPick").textContent="R"+(Math.floor(choice.i/COLS)+1)+" C"+(choice.i%COLS+1);const info=choice.win!==null?"Win "+choice.win.toFixed(2)+"%":(choice.unavoidable?"Forced 50/50":"2-move "+choice.secondary.toFixed(2)+"%");$("decisionDetail").textContent=info+(choice.unavoidable&&choice.win!==null?" · Forced 50/50":"")+(decisionResult.pairs.length?" · "+decisionResult.pairs.length+" 50/50 pairs":"")+(!decisionResult.complete?" · analysis limit":"");$("decisionLine").title="Best Move assumes correct flags and equally likely layouts. Win is the optimal-model win probability; 2-move is short lookahead.";}
 }
-$("board").addEventListener('click',e=>{const target=e.target.closest?.('button[data-index]');if(!target||showProb||loadingImage||picking)return;const i=Number(target.getAttribute('data-index'));if(!Number.isInteger(i)||i<0||i>=state.length)return;invalidateProbability();gridCache=null;scanInfo=null;state=state.slice();state[i]={value:$("edit").value,confidence:"manual"};render();const n=state.filter(x=>x.value==="?").length;say(n?'Review '+n+' unknown cells (?)':'Cell edited. Click Solve.');});
+$("board").addEventListener('click',e=>{const target=e.target.closest?.('button[data-index]');if(!target)return;editRecognizedCell(Number(target.getAttribute('data-index')));});
+$("reviewPrev").onclick=()=>navigateReview(-1);$("reviewNext").onclick=()=>navigateReview(1);$("reviewApply").onclick=()=>editRecognizedCell(reviewSelected,$("reviewValue").value);
 function recognitionError(){
- if(state.some(c=>c.value==='M'))return 'Revealed mines detected. Use an earlier replay frame to solve.';
- if(state.length!==ROWS*COLS)return 'Recognized cell count does not match board size.';
- const q=cropChecks(state);if(q.countMismatch)return 'Mine or flag count mismatch. Check image and Total mines.';
- if(q.violations)return 'Clue conflict at '+q.violations+' cells. Review before solving.';
+ const report=currentValidation();if(report.revealed)return 'Revealed mines detected. Use an earlier replay frame to solve.';
+ if(report.shapeError)return 'Recognized cell count does not match board size.';
+ if(report.invalidBudget)return report.budgetMessage;
+ if(report.conflicts.size)return 'Clue conflict at '+report.conflicts.size+' cells. Review highlighted clues.';
  return '';
 }
 function scanMessage(){return scanInfo?'Quick scan: '+scanInfo.changed+'/'+scanInfo.total+' cells rescanned.':'';}
 function beginSolve(){if(loadingImage||picking||!state.length)return;invalidateProbability();if(!validMineTotal()){render();say(TOTAL_MINES===null?"Enter the initial mine count.":"Mine count does not match board size.");return;}const n=state.filter(x=>x.value==="?").length;if(n){render();say('Review '+n+' unknown cells (?)');return;}const invalid=recognitionError();if(invalid){gridCache=null;scanInfo=null;render();say(invalid);return;}let rows=Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(x=>x.value));let token=serial,mines=TOTAL_MINES;solving=true;render();say(scanMessage());
- function finish(message){if(token!==serial)return;if(worker){worker.terminate();worker=null;}solving=false;if(message.error){result=null;showProb=false;const retry=!!scanInfo&&!/limit|too complex|too large/i.test(message.error);gridCache=null;scanInfo=null;if(retry){detectAndRecognize({forceFull:true});return;}say(message.error);}else{result=message.result;showProb=true;say(scanMessage());}render();}
+ function finish(message){if(token!==serial)return;if(worker){worker.terminate();worker=null;}solving=false;if(message.error){result=null;showProb=false;const retry=!!scanInfo&&!/limit|too complex|too large/i.test(message.error);gridCache=null;scanInfo=null;if(retry){detectAndRecognize({forceFull:true});return;}if(/conflict|no valid layout|invalid remaining mine count|no model/i.test(message.error))solverValidationMessage='No valid layout found. Check flags, clues and total mines; the exact conflict cannot be localized.';say(message.error);}else{result=message.result;showProb=true;say(scanMessage());}render();}
  function fallback(){setTimeout(()=>{if(token!==serial)return;try{finish({result:solveMineProbabilities(rows,mines)});}catch(e){finish({error:e.message});}},0);}
  try{const workerSrc=solveMineProbabilities.toString()+'\nself.onmessage=e=>{try{self.postMessage({result:solveMineProbabilities(e.data.rows,e.data.totalMines)})}catch(err){self.postMessage({error:err.message})}}';let u=URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'}));worker=new Worker(u);URL.revokeObjectURL(u);worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(token!==serial)return;worker.terminate();worker=null;fallback();};worker.postMessage({rows,totalMines:mines});}catch{fallback();}
 }
@@ -1050,7 +1135,7 @@ for(const id of ["customCols","customRows","customMines"]){$(id).addEventListene
 $("zoomOut").onclick=()=>setTileSize(customTile-3);$("zoomIn").onclick=()=>setTileSize(customTile+3);$("zoomFit").onclick=()=>setTileSize(Math.floor($("boardWrap").clientWidth/Math.max(1,COLS))-1);
 $("decisionBtn").onclick=beginDecision;
 $("solve").onclick=beginSolve;
-$("view").onclick=()=>{if(result){showProb=!showProb;render();}};
+$("view").onclick=()=>{if(result){showProb=!showProb;render();draw();}};
 let loadSerial=0,clipboardSerial=0;
 let loadingImage=false,pendingImage=null,pendingImageUrl=null;
 function cancelPendingImage(){

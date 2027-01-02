@@ -4,7 +4,7 @@ A lightweight, browser-based tool for recognizing [Minesweeper Online](https://m
 
 All image processing and calculations are performed locally in your browser, with no installation or server-side processing required.
 
-**Current version:** V21
+**Current version:** V22
 
 **Live website:** [Open Replay Analyzer](https://socjellyuna.github.io/mso-replay-analyzer/)
 
@@ -17,6 +17,7 @@ All image processing and calculations are performed locally in your browser, wit
 - Automatic theme and skin detection.
 - Smart Update for consecutive screenshots.
 - Manual grid alignment and cell correction.
+- Recognition confidence hints, local conflict detection, and guided cell review.
 - Clipboard image input and image upload.
 - Interactive risk map and JSON export.
 - Desktop and mobile browser support.
@@ -64,6 +65,14 @@ Theme and skin information is detected automatically. Unidentified appearances a
 - **Mobile:** Use the **Paste** or **Upload** button. If clipboard access is restricted, long-press the paste area and select **Paste**.
 
 Use **Clear** to remove the current image and analysis while preserving the selected board settings.
+
+### Recognition & Validation
+
+- **Amber outline:** a recognized cell has borderline visual evidence or was recovered by a fallback. These are advisory hints, not measured probabilities of recognition accuracy. They do not block solving on their own.
+- **Red outline:** a clue conflicts with nearby flags, available unresolved cells, overlapping clue constraints, or the total mine budget. Red identifies a conflicting clue, not necessarily the incorrect cell.
+- **Review:** select Review, then Prev or Next to inspect flagged cells. Compare the highlighted position with the source image, choose Correct, and select Apply to update the cell. Existing manual editing remains available.
+- Unknown cells, revealed mines, contradictory clues, and inconsistent mine totals prevent solving. If the exact solver detects a more complex contradiction, the tool reports it without inventing a location.
+- Review marks appear in Board State only; Risk Map colours retain their original probability meanings.
 
 ### Risk Map
 
