@@ -163,18 +163,17 @@ main{display:flex;flex-direction:column;min-height:100vh}
 <dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
 <div class="feedbackHead"><h2 id="feedbackTitle">Feedback &amp; Support</h2><button id="closeFeedback" type="button" aria-label="Close feedback">&times;</button></div>
 <p>Found a bug or have an idea? Let me know.</p>
-<form id="feedbackForm" class="feedbackForm" action="https://formsubmit.co/tuitenlaxoai@gmail.com" method="POST" enctype="multipart/form-data" target="_blank" rel="noopener">
-<input type="hidden" name="_subject" value="MSO Replay Analyzer - Feedback">
-<input type="hidden" name="_template" value="table">
-<input type="hidden" name="_next" value="https://socjellyuna.github.io/mso-replay-analyzer/feedback-received.html">
-<input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
+<form id="feedbackForm" class="feedbackForm" action="https://script.google.com/macros/s/AKfycbwr7rf0YV1N72cQ1Qfyr3CK8q3TE3T_ajrlT1ibWllMDVZT3mpkUvS4OIzC-di8YkO2Nw/exec" method="POST" enctype="application/x-www-form-urlencoded" target="_blank" rel="noopener">
+<input type="hidden" name="attachmentData" id="feedbackAttachmentData">
+<input type="hidden" name="attachmentType" id="feedbackAttachmentType">
+<input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
 <label>Type<select name="Type" id="feedbackType" required autofocus><option>Bug report</option><option>Suggestion</option><option>Other</option></select></label>
 <label>Email <small>Optional, for a reply</small><input type="email" name="email" id="feedbackEmail" placeholder="you@example.com" maxlength="254" autocomplete="email"></label>
 <label>Message<textarea name="Message" id="feedbackMessage" placeholder="Tell me what happened..." required maxlength="5000" rows="4"></textarea></label>
-<label>Attach screenshot <small>Optional; PNG, JPG or WebP, up to 9 MB</small><input type="file" name="attachment" id="feedbackAttachment" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
-<p class="feedbackPrivacy">Your feedback and selected attachment are sent via FormSubmit. Your board image is not shared automatically.</p>
+<label>Attach screenshot <small>Optional; PNG, JPG or WebP, up to 9 MB</small><input type="file" id="feedbackAttachment" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
+<p class="feedbackPrivacy">Your feedback and selected attachment are sent via Google Apps Script. Your board image is not shared automatically.</p>
 <p id="feedbackStatus" class="feedbackStatus" role="status" hidden></p>
-<div class="feedbackActions"><button type="button" id="cancelFeedback">Cancel</button><button type="submit" class="primary">Send Feedback</button></div>
+<div class="feedbackActions"><button type="button" id="cancelFeedback">Cancel</button><button type="submit" id="sendFeedback" class="primary" disabled>Send Feedback</button></div>
 </form>
 </dialog>
 
@@ -1313,6 +1312,10 @@ $("save").onclick=()=>{if(!state.length||loadingImage||picking)return;let a=docu
   const byId=id=>document.getElementById(id);
   const dialog=byId("feedbackDialog"), form=byId("feedbackForm");
   const open=byId("openFeedback"), message=byId("feedbackMessage"), attachment=byId("feedbackAttachment"), status=byId("feedbackStatus");
+  const data=byId("feedbackAttachmentData"), type=byId("feedbackAttachmentType"), send=byId("sendFeedback");
+  const configured=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(form.getAttribute("action")||"");
+  let reading=false, revision=0;
+  send.disabled=!configured;
   function notice(text="",error=false){
     status.textContent=text;status.hidden=!text;status.classList.toggle("error",error);
   }
@@ -1322,24 +1325,45 @@ $("save").onclick=()=>{if(!state.length||loadingImage||picking)return;let a=docu
     if(file){
       const allowed=/^image\/(png|jpeg|webp)$/i.test(file.type)||(!file.type&&/\.(png|jpe?g|webp)$/i.test(file.name));
       if(!allowed)error="Choose a PNG, JPG or WebP image.";
-      else if(file.size>9000000)error="Screenshot must be 9 MB or smaller.";
+      else if(!file.size||file.size>9000000)error="Screenshot must be non-empty and 9 MB or smaller.";
     }
     attachment.setCustomValidity(error);return !error;
   }
-  open.addEventListener("click",()=>{if(!dialog.open)dialog.showModal();});
-  for(const id of ["closeFeedback","cancelFeedback"]){byId(id).addEventListener("click",()=>dialog.close());}
+  function prepareAttachment(){
+    const ticket=++revision;
+    data.value="";type.value="";reading=false;send.disabled=!configured;notice();
+    if(!validateAttachment()){notice(attachment.validationMessage,true);attachment.reportValidity();return;}
+    const file=attachment.files[0];
+    if(!file)return;
+    reading=true;send.disabled=true;notice("Preparing screenshot...");
+    const reader=new FileReader();
+    const fail=()=>{if(ticket!==revision)return;reading=false;send.disabled=!configured;attachment.setCustomValidity("Could not read the screenshot. Choose it again.");notice(attachment.validationMessage,true);};
+    reader.onerror=fail;reader.onabort=fail;
+    reader.onload=()=>{
+      if(ticket!==revision)return;
+      const raw=String(reader.result||""),comma=raw.indexOf(",");
+      if(comma<0||!raw.slice(0,comma).includes(";base64")||!raw.slice(comma+1)){fail();return;}
+      data.value=raw.slice(comma+1);
+      type.value=(file.type||(/\.png$/i.test(file.name)?"image/png":/\.webp$/i.test(file.name)?"image/webp":"image/jpeg")).toLowerCase();
+      reading=false;send.disabled=!configured;notice();
+    };
+    try{reader.readAsDataURL(file);}catch{fail();}
+  }
+  open.addEventListener("click",()=>{if(!dialog.open)dialog.showModal();if(!configured)notice("Feedback is temporarily unavailable.",true);});
+  for(const id of ["closeFeedback","cancelFeedback"])byId(id).addEventListener("click",()=>dialog.close());
   dialog.addEventListener("close",()=>open.focus());
-  // Prevent analyzer shortcuts from capturing feedback input or changing the board.
   dialog.addEventListener("paste",event=>event.stopPropagation());
   dialog.addEventListener("keydown",event=>event.stopPropagation());
-  form.addEventListener("input",()=>{notice();message.setCustomValidity("");});
-  attachment.addEventListener("change",()=>{notice();if(!validateAttachment()){notice(attachment.validationMessage,true);attachment.reportValidity();}});
+  form.addEventListener("input",()=>{if(!reading&&configured)notice();message.setCustomValidity("");});
+  attachment.addEventListener("change",prepareAttachment);
   form.addEventListener("submit",event=>{
     message.setCustomValidity(message.value.trim()?"":"Enter a message.");
+    if(!configured||reading){event.preventDefault();notice(configured?"Please wait for the screenshot.":"Feedback is temporarily unavailable.",true);return;}
     if(!validateAttachment()||!form.checkValidity()){
       event.preventDefault();form.reportValidity();return;
     }
-    notice("Complete the submission in the new tab. Your current board stays here.");
+    if(attachment.files[0]&&(!data.value||!type.value)){event.preventDefault();notice("Choose the screenshot again before sending.",true);return;}
+    notice("Check the result in the new tab. Your current board stays here.");
   });
 })();
 </script>

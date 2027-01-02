@@ -6,6 +6,16 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original version numbering is preserved.
 
+## [V24.1]
+
+### Fixed
+
+- Replaced FormSubmit with a Google Apps Script feedback service after DNS access failures.
+- Added server-side message and screenshot validation, a fixed receiving address, and shared sending quotas to reduce abuse.
+- Kept the feedback form and current analyzer state intact and show the actual sending result in a separate tab.
+
+No recognition or probability behavior has changed.
+
 ## [V24]
 
 ### Added

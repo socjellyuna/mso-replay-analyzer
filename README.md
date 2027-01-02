@@ -4,7 +4,7 @@ A lightweight, browser-based tool for recognizing [Minesweeper Online](https://m
 
 All image processing and calculations are performed locally in your browser, with no installation or server-side processing required.
 
-**Current version:** V24
+**Current version:** V24.1
 
 **Live website:** [Open Replay Analyzer](https://socjellyuna.github.io/mso-replay-analyzer/)
 
@@ -105,7 +105,7 @@ Use **Clear** to remove the current image and analysis while preserving the sele
 
 ## Privacy
 
-Screenshots and board data used for analysis are processed entirely within the browser. Only feedback submissions and screenshots explicitly attached to them are sent to the third-party [FormSubmit](https://formsubmit.co/) service for delivery to the maintainer. The analyzer does not automatically attach your board or its data.
+Screenshots and board data used for analysis are processed entirely within the browser. Only feedback submissions and screenshots explicitly attached to them are sent to the [Google Apps Script](https://developers.google.com/apps-script) feedback service for delivery to the maintainer. The analyzer does not automatically attach your board or its data.
 
 ## Limitations
 
@@ -116,7 +116,7 @@ Screenshots and board data used for analysis are processed entirely within the b
 
 ## Feedback & Support
 
-Found a bug or have a suggestion? Select **Contact me** at the bottom of the analyzer to open the feedback form. Choose a category, write a message, and optionally provide a reply email and a PNG, JPG, or WebP screenshot (up to 9 MB). Select **Send Feedback** and complete any verification in the new browser tab. Your current analysis remains in the original tab; no mail app is required.
+Found a bug or have a suggestion? Select **Contact me** at the bottom of the analyzer to open the feedback form. Choose a category, write a message, and optionally provide a reply email and a PNG, JPG, or WebP screenshot (up to 9 MB). Select **Send Feedback** and check the delivery result in the new browser tab. Your current analysis remains in the original tab; no mail app or Google sign-in is required. The feedback service has a shared rate limit to reduce spam.
 
 ## Changelog
 
