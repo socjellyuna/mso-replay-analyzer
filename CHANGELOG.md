@@ -6,6 +6,13 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original version numbering is preserved.
 
+## [V23.4]
+
+### Fixed
+
+- Preserve row and column metadata on every accepted fixed-size Auto Grid candidate, including the light-frame retry and retained prior candidates, so valid boards are no longer rejected by the dimension check introduced in V23.1.
+- Keep exact board dimensions and cell-count validation active across Beg, Int, Exp, Cus, and manual alignment.
+
 ## [V23.3]
 
 ### Changed

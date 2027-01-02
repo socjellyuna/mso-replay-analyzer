@@ -559,7 +559,8 @@ function evaluateGridCandidates(data,rawCandidates){
   const retry=refineLightFrame(data,candidates);
   if(retry&&retry.cost<(best?best.checks.violations*5+best.checks.unknown+best.checks.countMismatch*3:Infinity))best={rect:retry.rect,cells:retry.cells,checks:cropChecks(retry.cells)};
  }
- return best;
+ // Every candidate above was classified on the requested fixed-size lattice.
+ return best?{...best,cols:COLS,rows:ROWS}:null;
 }
 
 function autoCrop(data){
