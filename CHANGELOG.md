@@ -4,7 +4,7 @@ All notable changes to MSO Replay Analyzer are documented in this file.
 
 Entries are grouped by the type of change and listed in reverse chronological order, following the general structure of [Keep a Changelog](https://keepachangelog.com/).
 
-The original V1–V20.1 version numbers are preserved. Historical release dates are omitted where they have not been verified.
+The original version numbering is preserved.
 
 ## [V23.3]
 
