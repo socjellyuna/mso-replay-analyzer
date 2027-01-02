@@ -6,6 +6,14 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original version numbering is preserved.
 
+## [V23.5]
+
+### Added
+
+- A custom pastel grid-and-magnifier favicon for browser tabs, bookmarks, and an Apple touch icon for home screen shortcuts.
+
+No analyzer behavior has changed.
+
 ## [V23.4]
 
 ### Fixed
