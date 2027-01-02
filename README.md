@@ -4,7 +4,7 @@ A lightweight, browser-based tool for recognizing [Minesweeper Online](https://m
 
 All image processing and calculations are performed locally in your browser, with no installation or server-side processing required.
 
-**Current version:** V24.1
+**Current version:** V24.2
 
 **Live website:** [Open Replay Analyzer](https://socjellyuna.github.io/mso-replay-analyzer/)
 

@@ -6,6 +6,12 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original version numbering is preserved.
 
+## [V24.2]
+
+### Fixed
+
+- Improved dark-theme empty-cell recognition by checking the uniform open-cell interior before relying on raised-edge contrast. This prevents some already-open zero cells from being reported as closed, including false safe-move suggestions caused by misclassified cells.
+
 ## [V24.1]
 
 ### Fixed

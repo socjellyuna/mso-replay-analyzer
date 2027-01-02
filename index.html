@@ -312,9 +312,11 @@ function lightGlyphShape(points){
 }
 function classify(data,x,y,w,h){
  const counts=[0,0,0,0,0,0,0],values=[],neutrals=[],core=[],top=[],left=[],bottom=[],right=[];let white=0,flagRed=0,neutralBright=0,darkGlyph=0,n=0,tinted=0;
+ let flatSamples=0,classicFlat=0,nightFlat=0;
  for(let j=0;j<24;j++)for(let i=0;i<24;i++){
   let u=(i+.5)/24,v=(j+.5)/24,p=pixel(data,x+u*w,y+v*h),q=hsv(p),lum=(p[0]+p[1]+p[2])/3;
   if(u>.26&&u<.74&&v>.26&&v<.74)core.push(lum);
+  if(u>.18&&u<.82&&v>.18&&v<.82){flatSamples++;if(Math.abs(p[0]-56)<=6&&Math.abs(p[1]-64)<=6&&Math.abs(p[2]-72)<=6)classicFlat++;if(Math.abs(p[0]-52)<=6&&Math.abs(p[1]-52)<=6&&Math.abs(p[2]-52)<=6)nightFlat++;}
   if(u>.14&&u<.86&&v>.14&&v<.86){n++;values.push(lum);if(isBlueHighlight(p,"dark"))tinted++;if(q.s<.28){neutrals.push(lum);if(q.v>.68)white++;if(q.v>.5)neutralBright++;if(q.v<.14)darkGlyph++;}
    if(q.s>.30&&q.v>.45){if(q.h>=190&&q.h<229)counts[1]++;else if(q.h>=82&&q.h<159)counts[2]++;else if(q.h>=326||q.h<15){counts[3]++;if(q.h<14||q.h>351)flagRed++;}else if(q.h>=255&&q.h<326)counts[4]++;else if(q.h>=23&&q.h<70)counts[5]++;else if(q.h>=159&&q.h<190)counts[6]++;}
   }
@@ -332,6 +334,9 @@ function classify(data,x,y,w,h){
  const colored=counts.reduce((a,b)=>a+b,0);
  if(counts[best]>=Math.max(7,n*.025)&&counts[best]>=colored*.55){if(bevel>24&&best===3)return {value:'?',confidence:'low',...features};return {value:String(best),confidence:'medium',reviewHint:counts[best]<Math.max(12,n*.045)||counts[best]<colored*.68?'Weak digit colour evidence':null,...features};}
  if(neutralBright/n>.045){const d=recognizeNeutralDigit(data,x,y,w,h,"dark");if(d)return {value:d,confidence:"high",...features};}
+ // The open dark palettes are distinct from the raised tile interiors. A slight
+ // grid phase offset can create a false bevel on an otherwise flat open zero.
+ if(flatSamples&&Math.max(classicFlat,nightFlat)/flatSamples>=.96&&coreSpread<=12&&colored<=n*.016&&neutralBright<=n*.02&&darkGlyph<=n*.04)return {value:"0",confidence:"high",...features};
  // A raised, uniform grey tile is covered even when its bevel contains bright or dark pixels. Test the core before rejecting neutral border contrast.
  const plainCore=coreSpread<=24&&coreBase>=35&&coreBase<=120;
  if(plainCore&&(bevel>=6||(coreBase>=66&&coreSpread<=16))&&colored<=n*.12)return {value:'#',confidence:bevel>=6?'high':'medium',reviewHint:bevel<6?'Weak raised-cell edge':null,...features};
