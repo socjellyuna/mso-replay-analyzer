@@ -6,6 +6,20 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original version numbering is preserved.
 
+## [V24]
+
+### Added
+
+- A compact in-page feedback dialog with bug report, suggestion, and other categories, an optional reply email, and optional screenshot attachments.
+- FormSubmit integration for email delivery without opening a mail app, with a separate submission tab to preserve the current board.
+
+### Changed
+
+- The Contact me link now opens the feedback form.
+- Updated privacy and support documentation to distinguish local analyzer processing from explicitly submitted feedback.
+
+No recognition, probability, decision, or board-editing behavior has changed.
+
 ## [V23.5]
 
 ### Added

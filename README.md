@@ -4,7 +4,7 @@ A lightweight, browser-based tool for recognizing [Minesweeper Online](https://m
 
 All image processing and calculations are performed locally in your browser, with no installation or server-side processing required.
 
-**Current version:** V23.5
+**Current version:** V24
 
 **Live website:** [Open Replay Analyzer](https://socjellyuna.github.io/mso-replay-analyzer/)
 
@@ -21,6 +21,7 @@ All image processing and calculations are performed locally in your browser, wit
 - Clipboard image input and image upload.
 - Interactive risk map, efficient large-board rendering, and JSON export.
 - Desktop and mobile browser support.
+- In-page feedback form with optional screenshot attachments.
 
 ## Supported Board Modes
 
@@ -104,7 +105,7 @@ Use **Clear** to remove the current image and analysis while preserving the sele
 
 ## Privacy
 
-Screenshots and board data are processed entirely within the browser. No images are uploaded to a remote server.
+Screenshots and board data used for analysis are processed entirely within the browser. Only feedback submissions and screenshots explicitly attached to them are sent to the third-party [FormSubmit](https://formsubmit.co/) service for delivery to the maintainer. The analyzer does not automatically attach your board or its data.
 
 ## Limitations
 
@@ -115,7 +116,7 @@ Screenshots and board data are processed entirely within the browser. No images 
 
 ## Feedback & Support
 
-Found a bug or have a suggestion? Use **Contact me** at the bottom of the analyzer to email the maintainer. Your message is not sent automatically.
+Found a bug or have a suggestion? Select **Contact me** at the bottom of the analyzer to open the feedback form. Choose a category, write a message, and optionally provide a reply email and a PNG, JPG, or WebP screenshot (up to 9 MB). Select **Send Feedback** and complete any verification in the new browser tab. Your current analysis remains in the original tab; no mail app is required.
 
 ## Changelog
 

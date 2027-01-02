@@ -121,6 +121,29 @@ main{display:flex;flex-direction:column;min-height:100vh}
 .supportContact{display:inline-block;padding:5px 3px;color:#345a7b;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .supportContact:hover{color:#234b6b}
 .supportContact:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:3px}
+
+/* V24: feedback dialog; no analyzer layout or recognition changes. */
+.supportContact{background:transparent;border:0;cursor:pointer}
+.supportContact:hover:not(:disabled){background:transparent}
+#feedbackDialog{width:min(460px,calc(100% - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #c6d5e5;border-radius:18px;padding:22px;margin:auto;background:#f8fbff;color:var(--ink);box-shadow:0 20px 64px rgba(44,64,103,.23)}
+#feedbackDialog::backdrop{background:rgba(42,65,94,.35)}
+.feedbackHead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.feedbackHead h2{font-size:20px;margin:0}
+.feedbackHead button{border:0;background:transparent;font-size:23px;line-height:1;padding:5px 9px;color:var(--muted)}
+.feedbackForm{display:grid;gap:13px;margin-top:16px}
+.feedbackForm label{display:grid;gap:5px;font-weight:620}
+.feedbackForm label small{font-weight:400;color:var(--muted)}
+.feedbackForm input:not([type=hidden]),.feedbackForm select,.feedbackForm textarea{font:inherit;font-weight:400;width:100%;min-width:0;padding:10px 12px;border:1px solid #c6d5e5;border-radius:8px;color:var(--ink);background:#f0f5fb}
+.feedbackForm input[hidden]{display:none}.feedbackForm input[type=file]{position:static;left:auto;padding:6px;font-size:13px;cursor:pointer}
+.feedbackForm input::file-selector-button{font:inherit;font-weight:600;padding:6px 8px;background:var(--secondary);border:1px solid #c8c9e0;border-radius:5px;color:var(--ink);margin-right:7px;cursor:pointer}
+.feedbackForm textarea{min-height:112px;resize:vertical}
+.feedbackForm textarea:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.feedbackForm .feedbackPrivacy{font-size:12px;line-height:1.45;margin:0}
+.feedbackForm .feedbackStatus{font-size:12px;line-height:1.45;margin:0;padding:8px 10px;border-radius:7px;background:#e8f2fb;color:#345a7b}
+.feedbackStatus[hidden]{display:none}.feedbackStatus.error{background:#f9e6eb;color:#914252}
+.feedbackActions{display:flex;justify-content:flex-end;gap:8px}
+.feedbackActions button{min-height:40px}
+@media(max-width:600px){#feedbackDialog{padding:16px;border-radius:14px}.feedbackForm input:not([type=hidden]),.feedbackForm textarea,.feedbackForm select{font-size:16px}.feedbackActions button{flex:1}}
 </style>
 </head>
 <body><main>
@@ -134,9 +157,27 @@ main{display:flex;flex-direction:column;min-height:100vh}
 
 <footer class="supportFooter" aria-label="Feedback and support">
 <span>Found a bug?</span>
-<a class="supportContact" href="mailto:tuitenlaxoai@gmail.com?subject=MSO%20Replay%20Analyzer%20-%20Feedback" title="Email tuitenlaxoai@gmail.com">Contact me</a>
+<button type="button" id="openFeedback" class="supportContact" aria-haspopup="dialog">Contact me</button>
 </footer>
 </main>
+<dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
+<div class="feedbackHead"><h2 id="feedbackTitle">Feedback &amp; Support</h2><button id="closeFeedback" type="button" aria-label="Close feedback">&times;</button></div>
+<p>Found a bug or have an idea? Let me know.</p>
+<form id="feedbackForm" class="feedbackForm" action="https://formsubmit.co/tuitenlaxoai@gmail.com" method="POST" enctype="multipart/form-data" target="_blank" rel="noopener">
+<input type="hidden" name="_subject" value="MSO Replay Analyzer - Feedback">
+<input type="hidden" name="_template" value="table">
+<input type="hidden" name="_next" value="https://socjellyuna.github.io/mso-replay-analyzer/feedback-received.html">
+<input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
+<label>Type<select name="Type" id="feedbackType" required autofocus><option>Bug report</option><option>Suggestion</option><option>Other</option></select></label>
+<label>Email <small>Optional, for a reply</small><input type="email" name="email" id="feedbackEmail" placeholder="you@example.com" maxlength="254" autocomplete="email"></label>
+<label>Message<textarea name="Message" id="feedbackMessage" placeholder="Tell me what happened..." required maxlength="5000" rows="4"></textarea></label>
+<label>Attach screenshot <small>Optional; PNG, JPG or WebP, up to 9 MB</small><input type="file" name="attachment" id="feedbackAttachment" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
+<p class="feedbackPrivacy">Your feedback and selected attachment are sent via FormSubmit. Your board image is not shared automatically.</p>
+<p id="feedbackStatus" class="feedbackStatus" role="status" hidden></p>
+<div class="feedbackActions"><button type="button" id="cancelFeedback">Cancel</button><button type="submit" class="primary">Send Feedback</button></div>
+</form>
+</dialog>
+
 <script>
 "use strict";
 const MODES=Object.freeze({beg:{rows:9,cols:9,mines:10,name:"beginner"},int:{rows:16,cols:16,mines:40,name:"intermediate"},exp:{rows:16,cols:30,mines:99,name:"expert"},custom:{rows:0,cols:0,mines:null,name:"custom"}});
@@ -1265,4 +1306,41 @@ $("clearImage").onclick=clearCurrentImage;
 $("imageInput").addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';loadFile(file);});$("auto").onclick=()=>detectAndRecognize({forceFull:true});$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{if(loadingImage||!raster)return;if(mode==='custom'){const cfg=customSettings();if(!cfg.ready){say(customConfigMessage(cfg));return;}COLS=cfg.cols;ROWS=cfg.rows;TOTAL_MINES=cfg.mines;}invalidateProbability();resetEditHistory();gridCache=null;scanInfo=null;state=[];crop=null;boardAppearance=null;picking=1;first=null;draw();render();say('Select the top-left corner of the first cell. Auto Grid exits alignment.');};
 preview.addEventListener('click',e=>{if(!picking||!raster)return;let b=preview.getBoundingClientRect(),x=(e.clientX-b.left)*raster.width/b.width,y=(e.clientY-b.top)*raster.height/b.height;if(picking===1){first={x,y};picking=2;say('Select the bottom-right corner of the last cell.');}else{let w=x-first.x,h=y-first.y;if(w<COLS*3||h<ROWS*3||first.x<0||first.y<0||x>raster.width||y>raster.height||Math.abs(w/COLS-h/ROWS)/Math.max(w/COLS,h/ROWS)>.20){picking=1;say('Invalid corners. Select the top-left corner again.');return;}crop={x:first.x,y:first.y,w,h};picking=0;draw();$("recognize").disabled=false;run();}});
 $("save").onclick=()=>{if(!state.length||loadingImage||picking)return;let a=document.createElement('a'),url=URL.createObjectURL(new Blob([formatJSON()],{type:'application/json'}));a.href=url;a.download=MODES[mode].name+'-replay-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};$("copy").onclick=async()=>{if(!state.length||loadingImage||picking)return;const ticket=serial,snapshot=state;try{await navigator.clipboard.writeText(formatJSON());if(ticket===serial&&snapshot===state)say('JSON copied.');}catch{if(ticket===serial&&snapshot===state)say('Clipboard blocked. Use Save JSON.');}};
-</script></body></html>
+</script>
+<script>
+(() => {
+  "use strict";
+  const byId=id=>document.getElementById(id);
+  const dialog=byId("feedbackDialog"), form=byId("feedbackForm");
+  const open=byId("openFeedback"), message=byId("feedbackMessage"), attachment=byId("feedbackAttachment"), status=byId("feedbackStatus");
+  function notice(text="",error=false){
+    status.textContent=text;status.hidden=!text;status.classList.toggle("error",error);
+  }
+  function validateAttachment(){
+    const file=attachment.files[0];
+    let error="";
+    if(file){
+      const allowed=/^image\/(png|jpeg|webp)$/i.test(file.type)||(!file.type&&/\.(png|jpe?g|webp)$/i.test(file.name));
+      if(!allowed)error="Choose a PNG, JPG or WebP image.";
+      else if(file.size>9000000)error="Screenshot must be 9 MB or smaller.";
+    }
+    attachment.setCustomValidity(error);return !error;
+  }
+  open.addEventListener("click",()=>{if(!dialog.open)dialog.showModal();});
+  for(const id of ["closeFeedback","cancelFeedback"]){byId(id).addEventListener("click",()=>dialog.close());}
+  dialog.addEventListener("close",()=>open.focus());
+  // Prevent analyzer shortcuts from capturing feedback input or changing the board.
+  dialog.addEventListener("paste",event=>event.stopPropagation());
+  dialog.addEventListener("keydown",event=>event.stopPropagation());
+  form.addEventListener("input",()=>{notice();message.setCustomValidity("");});
+  attachment.addEventListener("change",()=>{notice();if(!validateAttachment()){notice(attachment.validationMessage,true);attachment.reportValidity();}});
+  form.addEventListener("submit",event=>{
+    message.setCustomValidity(message.value.trim()?"":"Enter a message.");
+    if(!validateAttachment()||!form.checkValidity()){
+      event.preventDefault();form.reportValidity();return;
+    }
+    notice("Complete the submission in the new tab. Your current board stays here.");
+  });
+})();
+</script>
+</body></html>
