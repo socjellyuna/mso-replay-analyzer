@@ -6,7 +6,15 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original V1–V20.1 version numbers are preserved. Historical release dates are omitted where they have not been verified.
 
-## [V23.2] - 2027-01-02
+## [V23.3]
+
+### Changed
+
+- Replaced the large support card with a compact, transparent, centered contact line. The email link and prefilled subject are unchanged.
+
+No analyzer behavior has changed.
+
+## [V23.2]
 
 ### Added
 
@@ -15,7 +23,7 @@ The original V1–V20.1 version numbers are preserved. Historical release dates 
 
 No recognition, probability, decision, or board-editing behavior has changed.
 
-## [V23.1] - 2027-01-02
+## [V23.1]
 
 ### Fixed
 
@@ -31,7 +39,7 @@ No recognition, probability, decision, or board-editing behavior has changed.
 - Avoid repeated writes of equivalent probability background colors.
 - Extend regression coverage for correction history, 100 x 100 board rendering, worker cancellation, and existing recognition and solver behavior.
 
-## [V23] - 2027-01-02
+## [V23]
 
 ### Added
 
@@ -44,7 +52,7 @@ No recognition, probability, decision, or board-editing behavior has changed.
 - Invalidate outdated probability and decision results after undo or redo, and preserve the original recognition confidence on undo.
 - Retain the V21 visual theme, V22 validation, all board modes, and existing Risk Map semantics.
 
-## [V22] - 2027-01-02
+## [V22]
 
 ### Added
 
@@ -59,7 +67,7 @@ No recognition, probability, decision, or board-editing behavior has changed.
 - Keep the V21 palette, existing manual editing, all board modes and the Risk Map probability colours.
 - Preserve recognition labels, the exact probability engine and Decision Engine.
 
-## [V21] - 2027-01-02
+## [V21]
 
 ### Added
 

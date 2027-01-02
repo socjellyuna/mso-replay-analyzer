@@ -112,17 +112,12 @@ button.primary:hover:not(:disabled),.file:hover,#pasteImage:hover,.difficulty bu
 @media(max-width:600px){.validationBar{padding:7px 8px}.validationActions button{padding:5px 9px}}
 /* V23: accessible correction history. */
 #undoEdit,#redoEdit{white-space:nowrap}
-/* V23.2: contact footer, with no changes to the analyzer. */
+/* V23.3: minimal, transparent contact footer. */
 main{display:flex;flex-direction:column;min-height:100vh}
-.supportFooter{margin-top:auto;padding-top:16px}
-.supportCard{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;padding:16px;text-align:center;background:var(--panel);border:1px solid var(--border);border-radius:12px;color:var(--muted);box-shadow:0 3px 14px rgba(55,87,120,.06)}
-.supportCard h2{margin:0;color:var(--ink)}
-.supportCard p{margin:0}
-.supportContact{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 13px;margin-top:4px;border-radius:7px;background:var(--secondary);border:1px solid #c8c9e0;color:#284c69;font-weight:650;text-decoration:none}
-.supportContact:hover{background:var(--secondary-hover);border-color:var(--focus)}
-.supportContact:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.supportAddress{font-size:12px;overflow-wrap:anywhere}
-@media(max-width:600px){.supportFooter{padding-top:12px}.supportCard{padding:13px 10px}}
+.supportFooter{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 6px;margin-top:auto;padding-top:10px;text-align:center;font-size:13px;color:var(--muted)}
+.supportContact{display:inline-block;padding:5px 3px;color:#345a7b;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.supportContact:hover{color:#234b6b}
+.supportContact:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:3px}
 </style>
 </head>
 <body><main>
@@ -134,13 +129,9 @@ main{display:flex;flex-direction:column;min-height:100vh}
 <section class="panel"><div class="resultHead"><h2 id="resultHeading">Board State</h2><div class="bar"><button id="solve" disabled>Solve</button><button id="view" disabled>Risk Map</button></div></div><div class="boardMeta" aria-live="polite"><span>Theme: <strong id="boardTheme">-</strong></span><span>Skin: <strong id="boardSkin">-</strong></span></div><div class="stats"><div class="stat"><span>Closed</span><strong id="covered">—</strong></div><div class="stat"><span>Flags</span><strong id="flags">—</strong></div><div class="stat"><span>Mines Left</span><strong id="minecount">—</strong></div><div class="stat"><span>Review</span><strong id="unknown">—</strong></div></div><div id="validationBar" class="validationBar" hidden><div class="validationLine"><span id="validationSummary" class="validationSummary" role="status"></span><div class="validationActions"><button id="reviewPrev" type="button" hidden>Prev</button><button id="reviewNext" type="button" hidden>Review</button></div></div><div id="validationMessage" aria-live="polite" hidden></div><div id="reviewDetail" aria-live="polite" hidden></div><div id="reviewFix" class="reviewFix" hidden><label for="reviewValue">Correct:</label><select id="reviewValue"><option value="?">Unknown (?)</option><option value="#">Closed (#)</option><option value="F">Flag (F)</option><option value="M">Revealed Mine (M)</option><option value="0">Empty (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="reviewApply" type="button" title="Apply selected value to the cell under review">Apply</button></div></div><div id="customZoom" class="customZoom" hidden><button type="button" id="zoomOut" aria-label="Zoom out">−</button><output id="zoomLabel">100%</output><button type="button" id="zoomIn" aria-label="Zoom in">+</button><button type="button" id="zoomFit">Fit</button></div><div class="boardWrap" id="boardWrap"><div class="board" id="board"></div></div><div class="summary" id="summary" hidden><span><strong id="safeCount">0</strong> safe</span><span><strong class="mine" id="sureMineCount">0</strong> confirmed mines</span><span>Min Risk: <strong id="lowest">—</strong></span></div><div id="decisionLine" class="decisionLine" hidden><button id="decisionBtn">Best Move</button><strong id="decisionPick" hidden></strong><span id="decisionDetail" class="detail" hidden></span></div>
 <div class="bar"><span>Edit:</span><select id="edit"><option value="?">Unknown (?)</option><option value="#">Closed (#)</option><option value="F">Flag (F)</option><option value="M">Revealed Mine (M)</option><option value="0">Empty (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="undoEdit" type="button" title="Undo last correction (Ctrl/Cmd+Z)" disabled>Undo</button><button id="redoEdit" type="button" title="Redo correction (Ctrl/Cmd+Shift+Z)" disabled>Redo</button><button id="bulkCovered" title="Set all unknown cells to closed" hidden>? → Closed</button><button id="copy" disabled>Copy JSON</button><button id="save" disabled>Save JSON</button></div></section></div>
 
-<footer class="supportFooter" aria-labelledby="supportTitle">
-<div class="supportCard">
-<h2 id="supportTitle">Feedback &amp; Support</h2>
-<p>Found a bug or have a suggestion?</p>
-<a class="supportContact" href="mailto:tuitenlaxoai@gmail.com?subject=MSO%20Replay%20Analyzer%20-%20Feedback">Contact me</a>
-<p class="supportAddress">tuitenlaxoai@gmail.com</p>
-</div>
+<footer class="supportFooter" aria-label="Feedback and support">
+<span>Found a bug?</span>
+<a class="supportContact" href="mailto:tuitenlaxoai@gmail.com?subject=MSO%20Replay%20Analyzer%20-%20Feedback" title="Email tuitenlaxoai@gmail.com">Contact me</a>
 </footer>
 </main>
 <script>
