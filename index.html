@@ -110,6 +110,8 @@ button.primary:hover:not(:disabled),.file:hover,#pasteImage:hover,.difficulty bu
 .cell.v22-conflict{box-shadow:inset 0 0 0 2px #bf435c;background-image:linear-gradient(135deg,rgba(235,145,163,.22),transparent 75%)}
 .cell.v22-selected{outline:2px solid #6752a4;outline-offset:-2px;z-index:2}
 @media(max-width:600px){.validationBar{padding:7px 8px}.validationActions button{padding:5px 9px}}
+/* V23: accessible correction history. */
+#undoEdit,#redoEdit{white-space:nowrap}
 </style>
 </head>
 <body><main>
@@ -119,7 +121,7 @@ button.primary:hover:not(:disabled),.file:hover,#pasteImage:hover,.difficulty bu
 <section class="panel"><h2>Source</h2><div class="bar"><label class="file" for="imageInput">Upload</label><input id="imageInput" type="file" accept="image/*"><button id="pasteImage" type="button">Paste</button><button id="auto" title="Find the grid and run a full scan" disabled>Auto Grid</button><button id="calibrate" title="Align the grid using two corners" disabled>Align</button><button class="primary" id="recognize" title="Scan the current grid" disabled>Scan</button><button id="clearImage" type="button" title="Clear image and analysis" disabled>Clear</button></div>
 <div id="pasteTarget" class="pasteTarget" contenteditable="true" role="textbox" aria-label="Paste image from clipboard" data-placeholder="Hold here → Paste" inputmode="none" spellcheck="false" hidden></div><div class="canvasBox"><canvas id="preview" width="800" height="100"></canvas></div><div id="status" class="status" role="status" hidden></div></section>
 <section class="panel"><div class="resultHead"><h2 id="resultHeading">Board State</h2><div class="bar"><button id="solve" disabled>Solve</button><button id="view" disabled>Risk Map</button></div></div><div class="boardMeta" aria-live="polite"><span>Theme: <strong id="boardTheme">-</strong></span><span>Skin: <strong id="boardSkin">-</strong></span></div><div class="stats"><div class="stat"><span>Closed</span><strong id="covered">—</strong></div><div class="stat"><span>Flags</span><strong id="flags">—</strong></div><div class="stat"><span>Mines Left</span><strong id="minecount">—</strong></div><div class="stat"><span>Review</span><strong id="unknown">—</strong></div></div><div id="validationBar" class="validationBar" hidden><div class="validationLine"><span id="validationSummary" class="validationSummary" role="status"></span><div class="validationActions"><button id="reviewPrev" type="button" hidden>Prev</button><button id="reviewNext" type="button" hidden>Review</button></div></div><div id="validationMessage" aria-live="polite" hidden></div><div id="reviewDetail" aria-live="polite" hidden></div><div id="reviewFix" class="reviewFix" hidden><label for="reviewValue">Correct:</label><select id="reviewValue"><option value="?">Unknown (?)</option><option value="#">Closed (#)</option><option value="F">Flag (F)</option><option value="M">Revealed Mine (M)</option><option value="0">Empty (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="reviewApply" type="button" title="Apply selected value to the cell under review">Apply</button></div></div><div id="customZoom" class="customZoom" hidden><button type="button" id="zoomOut" aria-label="Zoom out">−</button><output id="zoomLabel">100%</output><button type="button" id="zoomIn" aria-label="Zoom in">+</button><button type="button" id="zoomFit">Fit</button></div><div class="boardWrap" id="boardWrap"><div class="board" id="board"></div></div><div class="summary" id="summary" hidden><span><strong id="safeCount">0</strong> safe</span><span><strong class="mine" id="sureMineCount">0</strong> confirmed mines</span><span>Min Risk: <strong id="lowest">—</strong></span></div><div id="decisionLine" class="decisionLine" hidden><button id="decisionBtn">Best Move</button><strong id="decisionPick" hidden></strong><span id="decisionDetail" class="detail" hidden></span></div>
-<div class="bar"><span>Edit:</span><select id="edit"><option value="?">Unknown (?)</option><option value="#">Closed (#)</option><option value="F">Flag (F)</option><option value="M">Revealed Mine (M)</option><option value="0">Empty (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="bulkCovered" title="Set all unknown cells to closed" hidden>? → Closed</button><button id="copy" disabled>Copy JSON</button><button id="save" disabled>Save JSON</button></div></section></div>
+<div class="bar"><span>Edit:</span><select id="edit"><option value="?">Unknown (?)</option><option value="#">Closed (#)</option><option value="F">Flag (F)</option><option value="M">Revealed Mine (M)</option><option value="0">Empty (0)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><button id="undoEdit" type="button" title="Undo last correction (Ctrl/Cmd+Z)" disabled>Undo</button><button id="redoEdit" type="button" title="Redo correction (Ctrl/Cmd+Shift+Z)" disabled>Redo</button><button id="bulkCovered" title="Set all unknown cells to closed" hidden>? → Closed</button><button id="copy" disabled>Copy JSON</button><button id="save" disabled>Save JSON</button></div></section></div>
 
 </main>
 <script>
@@ -130,6 +132,8 @@ const $=id=>document.getElementById(id);
 const preview=$("preview"), ctx=preview.getContext("2d"), src=document.createElement("canvas"), sc=src.getContext("2d",{willReadFrequently:true});
 let boardAppearance=null;
 let validationCache=null,renderedValidation=null,reviewSelected=-1,solverValidationMessage='';
+let renderedTiles=[],editUndo=[],editRedo=[];
+const EDIT_HISTORY_LIMIT=100;
 let raster=null, crop=null, state=[], picking=0, first=null, imageName="";
 let result=null,showProb=false,solving=false,worker=null,gridWorker=null,serial=0;
 let gridCache=null,scanInfo=null,renderedState=null,renderedResult=null,renderedDecision=null,renderedShape="";
@@ -173,10 +177,10 @@ function solveMineProbabilities(rows,totalMines=99,options={}){
   const enumerated=groups.map(enumerate),memo=new Map(),lastChoose=new Map();function choose(n,k){if(k<0||k>n||n<0)return 0n;k=Math.min(k,n-k);const key=n+':'+k;if(memo.has(key))return memo.get(key);let old=lastChoose.get(n),i=old?.k??0,a=old?.a??1n;if(Math.abs(k-i)>k){i=0;a=1n;}while(i<k){checkWork();i++;a=a*BigInt(n-i+1)/BigInt(i);}while(i>k){checkWork();a=a*BigInt(i)/BigInt(n-i+1);i--;}memo.set(key,a);lastChoose.set(n,{k,a});return a;}
   function conv(a,b){let out=Array(Math.min(R+1,a.length+b.length-1)).fill(0n);for(let i=0;i<a.length;i++){if(a[i]===0n)continue;for(let j=0;j<b.length&&i+j<out.length;j++){checkWork();if(b[j]!==0n)out[i+j]+=a[i]*b[j];}}return out;}
   const G=enumerated.length,pre=[[1n]],suf=Array(G+1);for(let g=0;g<G;g++)pre.push(conv(pre[g],enumerated[g].count));suf[G]=[1n];for(let g=G-1;g>=0;g--)suf[g]=conv(enumerated[g].count,suf[g+1]);const all=pre[G];
-  let Z=0n;for(let k=0;k<all.length;k++)Z+=all[k]*choose(free.length,R-k);if(Z===0n)fail('No valid layout matches the remaining mine count.');
+  let Z=0n;for(let k=0;k<all.length;k++){checkWork();if(all[k]!==0n)Z+=all[k]*choose(free.length,R-k);}if(Z===0n)fail('No valid layout matches the remaining mine count.');
   const numerators=new Map();for(const [i,v] of fixed)numerators.set(i,v?Z:0n);
-  for(let g=0;g<G;g++){const e=enumerated[g],other=conv(pre[g],suf[g+1]),weights=e.count.map((_,k)=>other.reduce((sum,v,j)=>sum+v*choose(free.length,R-k-j),0n));for(let j=0;j<e.vars.length;j++){let num=0n;for(let k=0;k<weights.length;k++)num+=e.mine[j][k]*weights[k];numerators.set(e.vars[j],num);}}
-  if(free.length){let v=0n;for(let k=0;k<all.length;k++)v+=all[k]*choose(free.length-1,R-k-1);for(const i of free)numerators.set(i,v);}
+  for(let g=0;g<G;g++){const e=enumerated[g],other=conv(pre[g],suf[g+1]),weights=e.count.map((count,k)=>{if(count===0n)return 0n;let sum=0n;for(let j=0;j<other.length;j++){checkWork();if(other[j]!==0n)sum+=other[j]*choose(free.length,R-k-j);}return sum;});for(let j=0;j<e.vars.length;j++){let num=0n;for(let k=0;k<weights.length;k++){checkWork();if(e.mine[j][k]!==0n&&weights[k]!==0n)num+=e.mine[j][k]*weights[k];}numerators.set(e.vars[j],num);}}
+  if(free.length){let v=0n;for(let k=0;k<all.length;k++){checkWork();if(all[k]!==0n)v+=all[k]*choose(free.length-1,R-k-1);}for(const i of free)numerators.set(i,v);}
   let sum=0n,min=Z,minimum=[],safe=0,certainMines=0;for(const i of hidden){let m=numerators.get(i);if(m===undefined||m<0n||m>Z)fail('Model validation failed.');sum+=m;if(m===0n)safe++;if(m===Z)certainMines++;else if(m<min){min=m;minimum=[i];}else if(m===min)minimum.push(i);}
   if(sum!==BigInt(minesLeft)*Z)fail('Probability sum validation failed.');
   function fmt(num,digits){let scale=10n**BigInt(digits),rounded=(num*100n*scale*2n+Z)/(Z*2n);return Number(rounded)/Number(scale);}
@@ -907,9 +911,13 @@ function scanGrid(data,previous=null){
  const found=detectGridForMode(data);if(found)found.skinInfo=appearanceLabels(data,found.rect);return {found,cache:buildScanCache(data,found,pixels),smart:null};
 }
 // Keep image analysis off the main UI thread; cancellation is shared with the solver.
+function scanAlignedGrid(data,rect){
+ const cells=readCropCells(data,rect),skinInfo=appearanceLabels(data,rect);
+ return {found:{rect,cols:COLS,rows:ROWS,cells,skinInfo},cache:null,smart:null};
+}
 function gridWorkerSource(){
- const functions=[pixel,hsv,avg,med,recognizeNeutralDigit,isBlueHighlight,highlightedBase,lightGlyphShape,classify,fitAxis,locateExpertGridCandidates,detectBoardTheme,classifyLight,skinFeature,skinDistance,skinProfiles,skinMatch,detectSkinInfo,skinRecognizer,readCropCells,cropChecks,lightFrameBounds,refineLightFrame,evaluateGridCandidates,autoCrop,validCustomDimensions,customCropPlausible,customGridGeometry,autoCropCustom,recoverCoveredCells,gridBandEvidence,skinGridRank,frameGridProposals,refineSkinGrid,detectGridForMode,scanPixels,hashScanRegion,scanFrameFingerprint,scanCellFingerprints,scanClean,buildScanCache,trySmartUpdate,appearanceLabels,scanGrid];
- return "let mode,ROWS,COLS,TOTAL_MINES;\n"+functions.map(f=>f.toString()).join("\n")+"\nself.onmessage=e=>{try{({mode,ROWS,COLS,TOTAL_MINES}=e.data);self.postMessage(scanGrid(e.data.data,e.data.previous))}catch(err){self.postMessage({error:String(err.message||err)})}}";
+ const functions=[pixel,hsv,avg,med,recognizeNeutralDigit,isBlueHighlight,highlightedBase,lightGlyphShape,classify,fitAxis,locateExpertGridCandidates,detectBoardTheme,classifyLight,skinFeature,skinDistance,skinProfiles,skinMatch,detectSkinInfo,skinRecognizer,readCropCells,cropChecks,lightFrameBounds,refineLightFrame,evaluateGridCandidates,autoCrop,validCustomDimensions,customCropPlausible,customGridGeometry,autoCropCustom,recoverCoveredCells,gridBandEvidence,skinGridRank,frameGridProposals,refineSkinGrid,detectGridForMode,scanPixels,hashScanRegion,scanFrameFingerprint,scanCellFingerprints,scanClean,buildScanCache,trySmartUpdate,appearanceLabels,scanGrid,scanAlignedGrid];
+ return "let mode,ROWS,COLS,TOTAL_MINES;\n"+functions.map(f=>f.toString()).join("\n")+"\nself.onmessage=e=>{try{({mode,ROWS,COLS,TOTAL_MINES}=e.data);self.postMessage(e.data.alignedRect?scanAlignedGrid(e.data.data,e.data.alignedRect):scanGrid(e.data.data,e.data.previous))}catch(err){self.postMessage({error:String(err.message||err)})}}";
 }
 function draw(){if(!raster)return;ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(src,0,0,preview.width,preview.height);if(!crop)return;ctx.save();ctx.scale(preview.width/raster.width,preview.height/raster.height);ctx.strokeStyle='rgba(99,166,218,.74)';ctx.lineWidth=Math.max(1,raster.width/1000);const skip=mode==="custom"?Math.max(1,Math.ceil(Math.max(ROWS,COLS)/40)):1;for(let r=0;r<=ROWS;r+=skip){let y=crop.y+r*crop.h/ROWS;ctx.beginPath();ctx.moveTo(crop.x,y);ctx.lineTo(crop.x+crop.w,y);ctx.stroke();}for(let c=0;c<=COLS;c+=skip){let x=crop.x+c*crop.w/COLS;ctx.beginPath();ctx.moveTo(x,crop.y);ctx.lineTo(x,crop.y+crop.h);ctx.stroke();}ctx.strokeStyle='#80b4e4';ctx.lineWidth=Math.max(3,raster.width/700);ctx.strokeRect(crop.x,crop.y,crop.w,crop.h);if(!showProb&&reviewSelected>=0&&reviewSelected<ROWS*COLS){const w=crop.w/COLS,h=crop.h/ROWS;ctx.strokeStyle='#8259c3';ctx.lineWidth=Math.max(2,Math.min(w,h)*.12);ctx.strokeRect(crop.x+(reviewSelected%COLS)*w,crop.y+Math.floor(reviewSelected/COLS)*h,w,h);}ctx.restore();}
 function formatJSON(){return JSON.stringify({image:imageName,theme:boardAppearance?.theme||null,skin:boardAppearance?.skin||null,width:COLS,height:ROWS,total_mines:TOTAL_MINES,flag_count:state.filter(x=>x.value==='F').length,unknown_count:state.filter(x=>x.value==='?').length,rows:Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(c=>c.value))},null,2);}
@@ -1003,7 +1011,7 @@ function customConfigMessage(cfg){
 }
 function customInputChanged(dimension){
  if(mode!=='custom')return;const cfg=customSettings();TOTAL_MINES=cfg.mines;scanInfo=null;rememberCustomSettings(cfg);
- if(!cfg.ready){invalidateProbability();if(dimension||!crop){state=[];crop=null;COLS=cfg.cols||0;ROWS=cfg.rows||0;draw();}render();say(customConfigMessage(cfg));return;}
+ if(!cfg.ready){invalidateProbability();if(dimension||!crop){resetEditHistory();state=[];crop=null;COLS=cfg.cols||0;ROWS=cfg.rows||0;draw();}render();say(customConfigMessage(cfg));return;}
  if(dimension||(!crop&&raster)){if(raster)detectAndRecognize();else{COLS=cfg.cols;ROWS=cfg.rows;invalidateProbability();render();say('');}return;}
  invalidateProbability();render();if(state.length){if(state.some(x=>x.value==='?'))say('Review unknown cells (?) before solving.');else beginSolve();}else say('');
 }
@@ -1057,7 +1065,7 @@ function currentValidation(){const key=ROWS+':'+COLS+':'+TOTAL_MINES;if(validati
 function updateValidationPanel(report){
  const bar=$("validationBar"),issues=report.issues,selected=issues.findIndex(x=>x.i===reviewSelected),active=selected>=0&&!showProb;
  bar.hidden=!state.length;bar.className='validationBar'+(report.hard||solverValidationMessage?' invalid':issues.length?' attention':'');
- const parts=[];if(report.conflicts.size)parts.push(report.conflicts.size+' conflicts');if(report.revealed)parts.push(report.revealed+' revealed');if(report.unknown.length)parts.push(report.unknown.length+' unknown');if(report.weak.length)parts.push(report.weak.length+' low confidence');
+ const parts=[];if(report.conflicts.size)parts.push(report.conflicts.size+(report.conflicts.size===1?' conflict':' conflicts'));if(report.revealed)parts.push(report.revealed+' revealed');if(report.unknown.length)parts.push(report.unknown.length+' unknown');if(report.weak.length)parts.push(report.weak.length+' low confidence');
  $("validationSummary").textContent=parts.length?parts.join(' · '):report.hard||solverValidationMessage?'Validation: checks failed':'Validation: no local conflicts';
  const messages=[];if(report.shapeError)messages.push('Cell count does not match dimensions. Rescan or Align.');if(report.revealed)messages.push('Revealed mines: use an earlier replay frame.');if(report.budgetMessage)messages.push(report.budgetMessage);if(solverValidationMessage&&!report.hard)messages.push(solverValidationMessage);
  $("validationMessage").textContent=messages.join(' ');$("validationMessage").hidden=!messages.length;
@@ -1066,34 +1074,71 @@ function updateValidationPanel(report){
  if(active){const x=issues[selected];$("reviewDetail").textContent=(selected+1)+'/'+issues.length+' · R'+(Math.floor(x.i/COLS)+1)+' C'+(x.i%COLS+1)+' · '+x.reason;}else $("reviewDetail").textContent='';
 }
 function navigateReview(direction){if(loadingImage||picking)return;const report=currentValidation(),issues=report.issues;if(!issues.length)return;
- const old=reviewSelected,at=issues.findIndex(x=>x.i===old);reviewSelected=issues[at<0?(direction<0?issues.length-1:0):(at+direction+issues.length)%issues.length].i;
- const board=$("board");board.querySelector?.('.v22-selected')?.classList.remove('v22-selected');showProb=false;$("edit").value=state[reviewSelected].value;$("reviewValue").value=state[reviewSelected].value;render();
+ const old=showProb?-1:reviewSelected,at=issues.findIndex(x=>x.i===old);reviewSelected=issues[at<0?(direction<0?issues.length-1:0):(at+direction+issues.length)%issues.length].i;
+ const board=$("board");board.querySelector?.('.v22-selected')?.classList.remove('v22-selected');showProb=false;$("reviewValue").value=state[reviewSelected].value;render();
  const target=board.querySelector?.('[data-index="'+reviewSelected+'"]');target?.classList.add('v22-selected');
  // Scroll the board viewport, not the entire page: keep the correction controls accessible on phones.
  const wrap=$("boardWrap");if(target?.getBoundingClientRect&&wrap.getBoundingClientRect){const t=target.getBoundingClientRect(),w=wrap.getBoundingClientRect();if(t.left<w.left)wrap.scrollLeft-=w.left-t.left;else if(t.right>w.right)wrap.scrollLeft+=t.right-w.right;if(t.top<w.top)wrap.scrollTop-=w.top-t.top;else if(t.bottom>w.bottom)wrap.scrollTop+=t.bottom-w.bottom;}target?.focus?.({preventScroll:true});draw();
 }
-function editRecognizedCell(i,value=$("edit").value){if(loadingImage||picking||showProb||!Number.isInteger(i)||i<0||i>=state.length||!(/^[0-8]$/.test(value)||['#','?','F','M'].includes(value)))return;invalidateProbability();gridCache=null;scanInfo=null;state=state.slice();state[i]={value,confidence:'manual'};render();const report=currentValidation();say(recognitionError()||(report.unknown.length?'Review '+report.unknown.length+' unknown cells (?)':'Cell edited. Click Solve.'));}
+function resetEditHistory(){editUndo=[];editRedo=[];}
+function applyEditChanges(changes,forward,message){
+ if(!changes.length)return;
+ invalidateProbability();gridCache=null;scanInfo=null;state=state.slice();
+ for(const change of changes)state[change.i]=forward?change.after:change.before;
+ render();const report=currentValidation();say(recognitionError()||(report.unknown.length?'Review '+report.unknown.length+' unknown cells (?)':message+' Click Solve.'));
+}
+function recordEditChanges(changes,message='Cell edited.'){
+ if(!changes.length)return;
+ editUndo.push(changes);if(editUndo.length>EDIT_HISTORY_LIMIT)editUndo.shift();editRedo=[];
+ applyEditChanges(changes,true,message);
+}
+function restoreEdit(redo){
+ if(loadingImage||picking||!state.length)return;
+ const from=redo?editRedo:editUndo,to=redo?editUndo:editRedo;
+ const changes=from.pop();if(!changes)return;
+ to.push(changes);applyEditChanges(changes,redo,redo?'Correction redone.':'Correction undone.');
+}
+function editRecognizedCell(i,value=$("edit").value){
+ if(loadingImage||picking||showProb||!Number.isInteger(i)||i<0||i>=state.length||!(/^[0-8]$/.test(value)||['#','?','F','M'].includes(value)))return;
+ const before=state[i];if(before.value===value&&(before.confidence==='manual'||(!before.reviewHint&&!['low','adaptive'].includes(before.confidence)&&reviewSelected!==i)))return;
+ recordEditChanges([{i,before,after:{value,confidence:'manual'}}]);
+}
 
 function invalidateDecision(){decisionSerial++;if(decisionWorker){decisionWorker.terminate();decisionWorker=null;}decisionResult=null;analyzing=false;}
 function invalidateProbability(){solverValidationMessage='';serial++;if(gridWorker){gridWorker.terminate();gridWorker=null;}if(worker){worker.terminate();worker=null;}invalidateDecision();result=null;showProb=false;solving=false;}
 function render(){updateBoardLayout();const validation=currentValidation(),weakSet=new Set(validation.weak);updateValidationPanel(validation);const board=$("board"),choice=decisionResult?.ranked?.[0],displayResult=showProb?result:null,displayDecision=showProb?decisionResult:null,shape=mode+":"+ROWS+":"+COLS;
- if(renderedState!==state||renderedResult!==displayResult||renderedDecision!==displayDecision||renderedShape!==shape||renderedValidation!==validation){renderedValidation=validation;renderedState=state;renderedResult=displayResult;renderedDecision=displayDecision;renderedShape=shape;board.replaceChildren();const fragment=document.createDocumentFragment();const decisions=new Map((displayDecision?.ranked||[]).map(d=>[d.i,d])),pairs=new Set((displayDecision?.pairs||[]).flat());
- for(let i=0;i<state.length;i++){let v=state[i].value,el=document.createElement('button'),p=showProb&&v==='#'?result?.probabilities[i]:null;el.className='cell '+(v==='#'?'closed':v==='0'?'zero':v==='F'?'flag':v==='M'?'revealed':v==='?'?'unknown':'n'+v);el.textContent=v==='#'?'·':v==='0'?'':v==='F'?'F':v;el.title='Row '+(Math.floor(i/COLS)+1)+', column '+(i%COLS+1)+' · '+v+' · '+state[i].confidence;
+ if(renderedState!==state||renderedResult!==displayResult||renderedDecision!==displayDecision||renderedShape!==shape||renderedValidation!==validation){const rebuild=renderedShape!==shape||renderedTiles.length!==state.length;
+ renderedValidation=validation;renderedState=state;renderedResult=displayResult;renderedDecision=displayDecision;renderedShape=shape;
+ let fragment=null;if(rebuild){board.replaceChildren();renderedTiles=[];fragment=document.createDocumentFragment();}const decisions=new Map((displayDecision?.ranked||[]).map(d=>[d.i,d])),pairs=new Set((displayDecision?.pairs||[]).flat());
+ for(let i=0;i<state.length;i++){let v=state[i].value,el={className:'',textContent:'',title:'',style:{backgroundColor:''}},p=showProb&&v==='#'?result?.probabilities[i]:null;el.className='cell '+(v==='#'?'closed':v==='0'?'zero':v==='F'?'flag':v==='M'?'revealed':v==='?'?'unknown':'n'+v);el.textContent=v==='#'?'·':v==='0'?'':v==='F'?'F':v;el.title='Row '+(Math.floor(i/COLS)+1)+', column '+(i%COLS+1)+' · '+v+' · '+state[i].confidence;
  if(p){el.textContent=p.exact===100?"":p.label;el.className+=' prob';if(p.exact===0)el.className+=' p-safe';else if(p.exact===100)el.className+=' p-mine';else{el.className+=' p-risk';let hue=Math.round(145*(1-p.percent/100));el.style.backgroundColor='hsl('+hue+' 44% 83%)';}el.title+=' · Mine: '+p.percent+'%'+(p.exact===null?'':' (certain)');const d=decisions.get(i);if(d){el.title+=' · Safety '+d.safety.toFixed(2)+'% · Progress '+d.progress.toFixed(2)+'% · Secondary '+d.secondary.toFixed(2)+'% · Opening '+d.opening.toFixed(2)+'%';if(d.win!==null)el.title+=' · Win '+d.win.toFixed(2)+'%';}if(pairs.has(i))el.title+=' · Unavoidable 50/50';if(choice?.i===i)el.className+=' p-choice';}
- if(!showProb){if(validation.conflicts.has(i)){el.className+=' v22-conflict';el.title+=' · '+validation.conflicts.get(i).join(' ');}else if(weakSet.has(i)){el.className+=' v22-weak';el.title+=' · '+(state[i].reviewHint||'Low-confidence recognition');}if(reviewSelected===i)el.className+=' v22-selected';}el.setAttribute('data-index',String(i));fragment.append(el);}board.append(fragment);}
+ if(!showProb){if(validation.conflicts.has(i)){el.className+=' v22-conflict';el.title+=' · '+validation.conflicts.get(i).join(' ');}else if(weakSet.has(i)){el.className+=' v22-weak';el.title+=' · '+(state[i].reviewHint||'Low-confidence recognition');}if(reviewSelected===i)el.className+=' v22-selected';}let target=renderedTiles[i];
+ if(rebuild){target=document.createElement('button');target.setAttribute('data-index',String(i));renderedTiles.push(target);fragment.append(target);}
+ if(target.className!==el.className)target.className=el.className;
+ if(target.textContent!==el.textContent)target.textContent=el.textContent;
+ if(target.title!==el.title)target.title=el.title;
+ if(target._riskBackground!==el.style.backgroundColor){target.style.backgroundColor=el.style.backgroundColor;target._riskBackground=el.style.backgroundColor;}
+ }if(fragment&&state.length)board.append(fragment);}
  const appearance=state.length?boardAppearance:null;$("boardTheme").textContent=appearance?.theme?appearance.theme[0].toUpperCase()+appearance.theme.slice(1):"-";$("boardSkin").textContent=appearance?.skin||"-";
  let flag=state.filter(x=>x.value==='F').length,unknown=state.filter(x=>x.value==='?').length;$("flags").textContent=state.length?flag:"—";$("covered").textContent=state.length?state.filter(x=>x.value==='#').length:"—";$("unknown").textContent=state.length?unknown:"—";$("minecount").textContent=state.length&&validMineTotal()?TOTAL_MINES-flag:"—";$("save").disabled=!state.length;$("copy").disabled=!state.length;
- $("bulkCovered").hidden=!unknown||solving;$("solve").disabled=!state.length||unknown>0||validation.hard||solving||!validMineTotal();$("solve").textContent=solving?'Solving…':result?'Recalc':'Solve';$("view").disabled=!result;$("view").textContent=showProb?'Board View':'Risk Map';$("resultHeading").textContent=showProb?'Mine Risk (%)':'Board State';$("summary").hidden=!result;
+ $("undoEdit").disabled=loadingImage||!!picking||!state.length||!editUndo.length;$("redoEdit").disabled=loadingImage||!!picking||!state.length||!editRedo.length;$("bulkCovered").hidden=!unknown||solving;$("solve").disabled=!state.length||unknown>0||validation.hard||solving||!validMineTotal();$("solve").textContent=solving?'Solving…':result?'Recalc':'Solve';$("view").disabled=!result;$("view").textContent=showProb?'Board View':'Risk Map';$("resultHeading").textContent=showProb?'Mine Risk (%)':'Board State';$("summary").hidden=!result;
  if(result){$("safeCount").textContent=result.safe;$("sureMineCount").textContent=result.certainMines;$("lowest").textContent=result.lowest===null?'—':(result.safe?'0%':result.lowest<.005?'<0.01%':result.lowest>=99.995?'>99.99%':result.lowest.toFixed(2)+'%');}else{$("safeCount").textContent="0";$("sureMineCount").textContent="0";$("lowest").textContent="—";}
  const eligible=!!result&&!result.safe&&result.lowest!==null;$("decisionLine").hidden=!eligible;$("decisionBtn").disabled=analyzing||solving||!eligible;$("decisionBtn").textContent=analyzing?"Analyzing…":decisionResult?"Reanalyze":"Best Move";$("decisionPick").hidden=!choice;$("decisionDetail").hidden=!choice;if(!choice){$("decisionPick").textContent="";$("decisionDetail").textContent="";$("decisionLine").title="";}if(choice){$("decisionPick").textContent="R"+(Math.floor(choice.i/COLS)+1)+" C"+(choice.i%COLS+1);const info=choice.win!==null?"Win "+choice.win.toFixed(2)+"%":(choice.unavoidable?"Forced 50/50":"2-move "+choice.secondary.toFixed(2)+"%");$("decisionDetail").textContent=info+(choice.unavoidable&&choice.win!==null?" · Forced 50/50":"")+(decisionResult.pairs.length?" · "+decisionResult.pairs.length+" 50/50 pairs":"")+(!decisionResult.complete?" · analysis limit":"");$("decisionLine").title="Best Move assumes correct flags and equally likely layouts. Win is the optimal-model win probability; 2-move is short lookahead.";}
 }
 $("board").addEventListener('click',e=>{const target=e.target.closest?.('button[data-index]');if(!target)return;editRecognizedCell(Number(target.getAttribute('data-index')));});
+$("undoEdit").onclick=()=>restoreEdit(false);$("redoEdit").onclick=()=>restoreEdit(true);
+document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.altKey||!(e.ctrlKey||e.metaKey)||e.repeat)return;
+ const target=e.target;if(target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/i.test(target?.tagName||''))return;
+ const key=e.key.toLowerCase(),redo=key==='y'||(key==='z'&&e.shiftKey);
+ if((key==='z'||key==='y')&&(redo?editRedo.length:editUndo.length)&&!loadingImage&&!picking&&state.length){e.preventDefault();restoreEdit(redo);}
+});
 $("reviewPrev").onclick=()=>navigateReview(-1);$("reviewNext").onclick=()=>navigateReview(1);$("reviewApply").onclick=()=>editRecognizedCell(reviewSelected,$("reviewValue").value);
 function recognitionError(){
  const report=currentValidation();if(report.revealed)return 'Revealed mines detected. Use an earlier replay frame to solve.';
  if(report.shapeError)return 'Recognized cell count does not match board size.';
  if(report.invalidBudget)return report.budgetMessage;
- if(report.conflicts.size)return 'Clue conflict at '+report.conflicts.size+' cells. Review highlighted clues.';
+ if(report.conflicts.size)return 'Clue conflict at '+report.conflicts.size+(report.conflicts.size===1?' cell.':' cells.')+' Review highlighted clues.';
  return '';
 }
 function scanMessage(){return scanInfo?'Quick scan: '+scanInfo.changed+'/'+scanInfo.total+' cells rescanned.':'';}
@@ -1103,21 +1148,21 @@ function beginSolve(){if(loadingImage||picking||!state.length)return;invalidateP
  try{const workerSrc=solveMineProbabilities.toString()+'\nself.onmessage=e=>{try{self.postMessage({result:solveMineProbabilities(e.data.rows,e.data.totalMines)})}catch(err){self.postMessage({error:err.message})}}';let u=URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'}));worker=new Worker(u);URL.revokeObjectURL(u);worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(token!==serial)return;worker.terminate();worker=null;fallback();};worker.postMessage({rows,totalMines:mines});}catch{fallback();}
 }
 function recoverCoveredCells(cells){const zeros=cells.filter(x=>x.value==="0"&&Number.isFinite(x.coreBase)&&x.coreSpread<=24);const black=zeros.length>=4?med(zeros.map(x=>x.coreBase)):null;for(const v of cells){if(v.value!=="?"||!Number.isFinite(v.coreBase)||v.coreSpread>22||v.coreBase<35||v.coreBase>120)continue;if(v.bevel>=7||(black!==null&&v.coreBase>=black+10&&v.coreSpread<=16)){v.value="#";v.confidence="adaptive";}}return cells;}
-function run(preclassified,smart=null,appearance=null){if(loadingImage||picking||!crop||!raster)return;if(mode==='custom'&&!customSettings().ready){say(customConfigMessage(customSettings()));return;}invalidateProbability();if(!Array.isArray(preclassified))gridCache=null;scanInfo=smart;boardAppearance=appearance||appearanceLabels(raster,crop);state=Array.isArray(preclassified)?preclassified:readCropCells(raster,crop);const n=state.filter(x=>x.value==="?").length;if(n){render();say(n+' unknown cells. Review before solving.');}else beginSolve();}
+function run(preclassified,smart=null,appearance=null){if(loadingImage||picking||!crop||!raster)return;if(mode==='custom'&&!customSettings().ready){say(customConfigMessage(customSettings()));return;}invalidateProbability();if(!Array.isArray(preclassified)){detectAndRecognize({forceFull:true,alignedRect:{...crop}});return;}resetEditHistory();scanInfo=smart;boardAppearance=appearance||appearanceLabels(raster,crop);state=preclassified;const n=state.filter(x=>x.value==="?").length;if(n){render();say(n+' unknown cells. Review before solving.');}else beginSolve();}
 function detectAndRecognize(options={}){
- if(loadingImage||!raster)return;const source=raster,previous=options.forceFull?null:gridCache;picking=0;first=null;invalidateProbability();const token=serial;state=[];crop=null;scanInfo=null;boardAppearance=null;
+ if(loadingImage||!raster)return;const source=raster,alignedRect=options.alignedRect||null,previous=options.forceFull||alignedRect?null:gridCache;picking=0;first=null;invalidateProbability();const token=serial;resetEditHistory();state=[];crop=null;scanInfo=null;boardAppearance=null;
  if(mode==='custom'){const cfg=customSettings();COLS=cfg.cols||0;ROWS=cfg.rows||0;TOTAL_MINES=cfg.mines;if(!cfg.ready){gridCache=null;draw();render();say(customConfigMessage(cfg));return;}rememberCustomSettings(cfg);}
- draw();render();$("recognize").disabled=true;say('Finding grid…');
+ draw();render();$("recognize").disabled=true;say(alignedRect?'Scanning aligned grid…':'Finding grid…');
  const active=()=>source===raster&&token===serial;
  function finish(message){if(!active())return;if(gridWorker){gridWorker.terminate();gridWorker=null;}const found=message.found;
-  if(!found){gridCache=null;if(message.error)console.warn('Grid detection failed',message.error);say(mode==='custom'?'Grid not found ('+COLS+' x '+ROWS+'). Check dimensions, use a clean screenshot or Align.':'Grid not found ('+COLS+' x '+ROWS+'). Check mode or Align.');return;}
-  if(mode==='custom'&&(found.cols!==COLS||found.rows!==ROWS)){say('Grid does not match Width and Height.');return;}
+  if(!found||!Array.isArray(found.cells)||found.cells.length!==ROWS*COLS||!found.rect){gridCache=null;if(alignedRect){crop=alignedRect;draw();render();say('Aligned scan failed. Adjust corners or try Scan again.');return;}if(message.error)console.warn('Grid detection failed',message.error);say(mode==='custom'?'Grid not found ('+COLS+' x '+ROWS+'). Check dimensions, use a clean screenshot or Align.':'Grid not found ('+COLS+' x '+ROWS+'). Check mode or Align.');return;}
+  if(found.cols!==COLS||found.rows!==ROWS){gridCache=null;say('Grid does not match the selected board dimensions.');return;}
   gridCache=message.cache||null;crop=found.rect;draw();$("recognize").disabled=false;run(found.cells,message.smart||null,found.skinInfo);
  }
- function fallback(){setTimeout(()=>{if(!active())return;try{finish(scanGrid(source,previous));}catch(e){finish({error:e.message});}},0);}
- try{const url=URL.createObjectURL(new Blob([gridWorkerSource()],{type:'text/javascript'}));gridWorker=new Worker(url);URL.revokeObjectURL(url);gridWorker.onmessage=e=>finish(e.data);gridWorker.onerror=()=>{if(!active())return;if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();};gridWorker.postMessage({data:source,mode,ROWS,COLS,TOTAL_MINES,previous});}catch{if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();}
+ function fallback(){setTimeout(()=>{if(!active())return;try{finish(alignedRect?scanAlignedGrid(source,alignedRect):scanGrid(source,previous));}catch(e){finish({error:e.message});}},0);}
+ try{const url=URL.createObjectURL(new Blob([gridWorkerSource()],{type:'text/javascript'}));gridWorker=new Worker(url);URL.revokeObjectURL(url);gridWorker.onmessage=e=>finish(e.data);gridWorker.onerror=()=>{if(!active())return;if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();};gridWorker.postMessage({data:source,mode,ROWS,COLS,TOTAL_MINES,previous,alignedRect});}catch{if(gridWorker){gridWorker.terminate();gridWorker=null;}fallback();}
 }
-$("bulkCovered").onclick=()=>{let n=state.filter(x=>x.value==="?").length;if(!n)return;if(!confirm("Set all "+n+" unknown cells to closed? Only continue if they are all unopened."))return;invalidateProbability();gridCache=null;scanInfo=null;state=state.map(x=>x.value==="?"?{value:"#",confidence:"manual"}:x);beginSolve();};
+$("bulkCovered").onclick=()=>{let n=state.filter(x=>x.value==="?").length;if(!n)return;if(!confirm("Set all "+n+" unknown cells to closed? Only continue if they are all unopened."))return;const changes=state.flatMap((x,i)=>x.value==="?"?[{i,before:x,after:{value:"#",confidence:"manual"}}]:[]);recordEditChanges(changes,"Unknown cells marked closed.");beginSolve();};
 function beginDecision(){if(loadingImage||picking||!result||result.safe||result.lowest===null)return;invalidateDecision();let token=decisionSerial,rows=Array.from({length:ROWS},(_,r)=>state.slice(r*COLS,(r+1)*COLS).map(x=>x.value)),base=result,mines=TOTAL_MINES;analyzing=true;render();say("");
  function finish(message){if(token!==decisionSerial)return;if(decisionWorker){decisionWorker.terminate();decisionWorker=null;}analyzing=false;if(message.error){say(message.error);}else{decisionResult=message.result;if(decisionResult.ranked.length){showProb=true;say("");}else say("Move analysis reached its computation limit.");}render();}
  function fallback(){setTimeout(()=>{if(token!==decisionSerial)return;try{finish({result:analyzeReplayDecisions(rows,mines,base)});}catch(e){finish({error:e.message});}},0);}
@@ -1127,7 +1172,7 @@ function setDifficulty(next){
  if(!MODES[next]||next===mode)return;
  mode=next;const config=mode==="custom"?customSettings():MODES[mode];ROWS=config.rows||0;COLS=config.cols||0;TOTAL_MINES=config.mines;updateBoardLayout();
  for(const [key,id] of [['beg','modeBeg'],['int','modeInt'],['exp','modeExp'],['custom','modeCustom']])$(id).setAttribute('aria-pressed',String(mode===key));
- if(raster)detectAndRecognize();else{invalidateProbability();state=[];crop=null;picking=0;first=null;render();say(mode==='custom'&&!config.ready?customConfigMessage(config):'');}
+ if(raster)detectAndRecognize();else{invalidateProbability();resetEditHistory();state=[];crop=null;picking=0;first=null;render();say(mode==='custom'&&!config.ready?customConfigMessage(config):'');}
 }
 restoreCustomSettings();
 for(const [key,id] of [['beg','modeBeg'],['int','modeInt'],['exp','modeExp'],['custom','modeCustom']])$(id).onclick=()=>setDifficulty(key);
@@ -1145,7 +1190,7 @@ function cancelPendingImage(){
 }
 function resetImageData(keepCache=false){
  // Clear visible and exportable state together; a new decode may reuse only a valid scan cache.
- invalidateProbability();
+ invalidateProbability();resetEditHistory();
  raster=null;crop=null;state=[];boardAppearance=null;if(!keepCache)gridCache=null;scanInfo=null;picking=0;first=null;imageName='';
  src.width=1;src.height=1;preview.width=800;preview.height=100;ctx.clearRect(0,0,preview.width,preview.height);
  $("boardWrap").scrollTop=0;$("boardWrap").scrollLeft=0;
@@ -1203,7 +1248,7 @@ $("pasteImage").addEventListener('click',async()=>{
  }catch{if(ticket===clipboardSerial)showPasteTarget();}
 });
 $("clearImage").onclick=clearCurrentImage;
-$("imageInput").addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';loadFile(file);});$("auto").onclick=()=>detectAndRecognize({forceFull:true});$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{if(loadingImage||!raster)return;if(mode==='custom'){const cfg=customSettings();if(!cfg.ready){say(customConfigMessage(cfg));return;}COLS=cfg.cols;ROWS=cfg.rows;TOTAL_MINES=cfg.mines;}invalidateProbability();gridCache=null;scanInfo=null;state=[];crop=null;boardAppearance=null;picking=1;first=null;draw();render();say('Select the top-left corner of the first cell. Auto Grid exits alignment.');};
-preview.addEventListener('click',e=>{if(!picking||!raster)return;let b=preview.getBoundingClientRect(),x=(e.clientX-b.left)*raster.width/b.width,y=(e.clientY-b.top)*raster.height/b.height;if(picking===1){first={x,y};picking=2;say('Select the bottom-right corner of the last cell.');}else{let w=x-first.x,h=y-first.y;if(mode==="custom"?(w<COLS*3||h<ROWS*3||Math.abs(w/COLS-h/ROWS)/Math.max(w/COLS,h/ROWS)>.20):(w<COLS||h<ROWS)){picking=1;say('Invalid corners. Select the top-left corner again.');return;}crop={x:first.x,y:first.y,w,h};picking=0;draw();$("recognize").disabled=false;run();}});
+$("imageInput").addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';loadFile(file);});$("auto").onclick=()=>detectAndRecognize({forceFull:true});$("recognize").onclick=()=>run();$("calibrate").onclick=()=>{if(loadingImage||!raster)return;if(mode==='custom'){const cfg=customSettings();if(!cfg.ready){say(customConfigMessage(cfg));return;}COLS=cfg.cols;ROWS=cfg.rows;TOTAL_MINES=cfg.mines;}invalidateProbability();resetEditHistory();gridCache=null;scanInfo=null;state=[];crop=null;boardAppearance=null;picking=1;first=null;draw();render();say('Select the top-left corner of the first cell. Auto Grid exits alignment.');};
+preview.addEventListener('click',e=>{if(!picking||!raster)return;let b=preview.getBoundingClientRect(),x=(e.clientX-b.left)*raster.width/b.width,y=(e.clientY-b.top)*raster.height/b.height;if(picking===1){first={x,y};picking=2;say('Select the bottom-right corner of the last cell.');}else{let w=x-first.x,h=y-first.y;if(w<COLS*3||h<ROWS*3||first.x<0||first.y<0||x>raster.width||y>raster.height||Math.abs(w/COLS-h/ROWS)/Math.max(w/COLS,h/ROWS)>.20){picking=1;say('Invalid corners. Select the top-left corner again.');return;}crop={x:first.x,y:first.y,w,h};picking=0;draw();$("recognize").disabled=false;run();}});
 $("save").onclick=()=>{if(!state.length||loadingImage||picking)return;let a=document.createElement('a'),url=URL.createObjectURL(new Blob([formatJSON()],{type:'application/json'}));a.href=url;a.download=MODES[mode].name+'-replay-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};$("copy").onclick=async()=>{if(!state.length||loadingImage||picking)return;const ticket=serial,snapshot=state;try{await navigator.clipboard.writeText(formatJSON());if(ticket===serial&&snapshot===state)say('JSON copied.');}catch{if(ticket===serial&&snapshot===state)say('Clipboard blocked. Use Save JSON.');}};
 </script></body></html>

@@ -6,6 +6,35 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original V1–V20.1 version numbers are preserved. Historical release dates are omitted where they have not been verified.
 
+## [V23.1] - 2027-01-02
+
+### Fixed
+
+- Prevent redundant same-value edits from invalidating a valid result, while allowing explicit confirmation of uncertain cells.
+- Keep the manual Edit selector independent of the Guided Review correction selector.
+- Correct singular conflict messages and restart review at the first outstanding item when returning from Risk Map.
+- Reject incomplete or wrong-size recognition results and out-of-bounds or distorted manual alignments.
+
+### Changed
+
+- Run manual Scan and Align off the main UI thread through the existing recognition worker, with the existing compatibility fallback.
+- Skip zero-count terms and check the existing computation budget during exact-model weighting; preserve exact probability semantics.
+- Avoid repeated writes of equivalent probability background colors.
+- Extend regression coverage for correction history, 100 x 100 board rendering, worker cancellation, and existing recognition and solver behavior.
+
+## [V23] - 2027-01-02
+
+### Added
+
+- Undo and Redo for manual corrections and bulk unknown-to-closed edits, with up to 100 actions per scan.
+- Desktop keyboard shortcuts for correction history, without interfering with text entry.
+
+### Changed
+
+- Reuse existing cell elements and update their changed properties rather than rebuilding the entire board on correction or view changes.
+- Invalidate outdated probability and decision results after undo or redo, and preserve the original recognition confidence on undo.
+- Retain the V21 visual theme, V22 validation, all board modes, and existing Risk Map semantics.
+
 ## [V22] - 2027-01-02
 
 ### Added

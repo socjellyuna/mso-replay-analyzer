@@ -4,7 +4,7 @@ A lightweight, browser-based tool for recognizing [Minesweeper Online](https://m
 
 All image processing and calculations are performed locally in your browser, with no installation or server-side processing required.
 
-**Current version:** V22
+**Current version:** V23.1
 
 **Live website:** [Open Replay Analyzer](https://socjellyuna.github.io/mso-replay-analyzer/)
 
@@ -16,10 +16,10 @@ All image processing and calculations are performed locally in your browser, wit
 - No Flag (NF) support.
 - Automatic theme and skin detection.
 - Smart Update for consecutive screenshots.
-- Manual grid alignment and cell correction.
+- Manual grid alignment, cell correction, and Undo/Redo.
 - Recognition confidence hints, local conflict detection, and guided cell review.
 - Clipboard image input and image upload.
-- Interactive risk map and JSON export.
+- Interactive risk map, efficient large-board rendering, and JSON export.
 - Desktop and mobile browser support.
 
 ## Supported Board Modes
@@ -73,6 +73,14 @@ Use **Clear** to remove the current image and analysis while preserving the sele
 - **Review:** select Review, then Prev or Next to inspect flagged cells. Compare the highlighted position with the source image, choose Correct, and select Apply to update the cell. Existing manual editing remains available.
 - Unknown cells, revealed mines, contradictory clues, and inconsistent mine totals prevent solving. If the exact solver detects a more complex contradiction, the tool reports it without inventing a location.
 - Review marks appear in Board State only; Risk Map colours retain their original probability meanings.
+
+### Correction History
+
+- Use **Undo** and **Redo** to reverse or reapply the last correction, including a bulk conversion of unknown cells. The history stores up to 100 actions for the current scan.
+- Desktop shortcuts: **Ctrl/Cmd + Z** to undo, **Ctrl/Cmd + Shift + Z** or **Ctrl + Y** to redo. These shortcuts do not intercept normal text editing.
+- Corrections and history actions invalidate old probabilities. Click **Solve** again to recalculate.
+- A new image, rescan, mode change, or **Clear** resets the correction history.
+- Manual Scan and Align use the background recognition worker where supported. The existing computation limits still apply.
 
 ### Risk Map
 
