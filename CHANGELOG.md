@@ -6,6 +6,15 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original V1–V20.1 version numbers are preserved. Historical release dates are omitted where they have not been verified.
 
+## [V23.2] - 2027-01-02
+
+### Added
+
+- A responsive Feedback & Support footer with a direct email link and a prefilled subject.
+- A support section in the README.
+
+No recognition, probability, decision, or board-editing behavior has changed.
+
 ## [V23.1] - 2027-01-02
 
 ### Fixed

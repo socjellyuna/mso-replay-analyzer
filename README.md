@@ -4,7 +4,7 @@ A lightweight, browser-based tool for recognizing [Minesweeper Online](https://m
 
 All image processing and calculations are performed locally in your browser, with no installation or server-side processing required.
 
-**Current version:** V23.1
+**Current version:** V23.2
 
 **Live website:** [Open Replay Analyzer](https://socjellyuna.github.io/mso-replay-analyzer/)
 
@@ -112,6 +112,10 @@ Screenshots and board data are processed entirely within the browser. No images 
 - Extremely small or compressed images may require manual correction.
 - Probability calculations assume that existing flags are correct.
 - Complex boards may exceed computational limits; the tool reports this instead of presenting guessed probabilities.
+
+## Feedback & Support
+
+Found a bug or have a suggestion? Use **Contact me** at the bottom of the analyzer to email the maintainer. Your message is not sent automatically.
 
 ## Changelog
 
