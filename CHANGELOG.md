@@ -6,11 +6,19 @@ Entries are grouped by the type of change and listed in reverse chronological or
 
 The original V1–V20.1 version numbers are preserved. Historical release dates are omitted where they have not been verified.
 
-## [Unreleased]
+## [V21] - 2027-01-02
+
+### Added
+
+- Watercolor pastel background with a gradient fallback.
+- Visual Risk Map legend in the README with matching PNG cell samples.
 
 ### Changed
 
-- Reorganized the project documentation into a concise README and a dedicated changelog. No application behavior has changed.
+- Refreshed the interface with translucent panels, soft blue and lavender controls, and a coordinated pastel cell palette.
+- Refined risk colors and borders while preserving distinct flags, guaranteed safe cells, and confirmed mines.
+- Centered the board mode and skin tables, and reorganized documentation into a concise README and a dedicated changelog.
+- Preserved existing recognition, solving, and decision engine behavior across Beg, Int, Exp, and Cus.
 
 ## [V20.1]
 

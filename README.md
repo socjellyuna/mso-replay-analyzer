@@ -4,7 +4,7 @@ A lightweight, browser-based tool for recognizing [Minesweeper Online](https://m
 
 All image processing and calculations are performed locally in your browser, with no installation or server-side processing required.
 
-**Current version:** V20.1
+**Current version:** V21
 
 **Live website:** [Open Replay Analyzer](https://socjellyuna.github.io/mso-replay-analyzer/)
 
@@ -24,7 +24,7 @@ All image processing and calculations are performed locally in your browser, wit
 ## Supported Board Modes
 
 | Mode | Dimensions | Total Mines |
-| --- | --- | ---: |
+| :---: | :---: | :---: |
 | Beginner (Beg) | 9 × 9 | 10 |
 | Intermediate (Int) | 16 × 16 | 40 |
 | Expert (Exp) | 30 × 16 | 99 |
@@ -35,7 +35,7 @@ Custom mode requires the board width (columns), height (rows), and the initial t
 ## Supported Skins
 
 | Skin | Light | Dark |
-| --- | :---: | :---: |
+| :---: | :---: | :---: |
 | Classic | ✓ | ✓ |
 | Classic (light) | ✓ | ✓ |
 | Classic (night shift) | ✓ | ✓ |
@@ -68,12 +68,12 @@ Use **Clear** to remove the current image and analysis while preserving the sele
 ### Risk Map
 
 | Display | Meaning |
-| --- | --- |
-| `F` | Existing flag |
-| `0` with a green outline | Guaranteed safe cell |
-| Solid red cell | Guaranteed mine (100%) |
-| Intermediate percentage (e.g. `25`) | Mine probability |
-| `?` | Unidentified cell requiring review |
+| :---: | :--- |
+| <img src="assets/risk-map/flag.png" width="32" height="32" alt="F"> | Existing flag |
+| <img src="assets/risk-map/safe.png" width="32" height="32" alt="0 with a green outline"> | Guaranteed safe cell (0%) |
+| <img src="assets/risk-map/mine.png" width="32" height="32" alt="Solid red cell"> | Guaranteed mine (100%) |
+| <img src="assets/risk-map/risk.png" width="32" height="32" alt="25"> | Intermediate mine probability (e.g. 25%) |
+| <img src="assets/risk-map/unknown.png" width="32" height="32" alt="?"> | Unidentified cell requiring review |
 
 ## Technologies
 
